@@ -29,7 +29,7 @@ Engineers build a profile with their discipline, registration number, certificat
 | Search | PostgreSQL full-text search and pg_trgm (OpenSearch later) |
 | File storage | S3-compatible object storage |
 | Auth | Flask-Login, JWT for the API, Google and LinkedIn OAuth2 |
-| Payments | M-Pesa (Daraja) and Stripe |
+| Payments | M-Pesa and Visa card (owned by the payments developer) |
 | Email, SMS | Brevo, SES or SendGrid; Africa's Talking |
 | Serving | Gunicorn behind Nginx, Cloudflare in front |
 | Infrastructure | Docker, GitHub Actions |
