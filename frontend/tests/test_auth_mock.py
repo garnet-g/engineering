@@ -56,6 +56,74 @@ def test_authenticate_rate_limited_after_repeated_failures(auth):
     assert result.retry_after and result.retry_after > 0
 
 
+class FakeClock:
+    def __init__(self, now: float = 1000.0) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def clocked():
+    store = Store()
+    store.reset()
+    clock = FakeClock()
+    return MockAuthService(store, demo_password=DEMO_PASSWORD, clock=clock), clock
+
+
+def test_rate_limit_lifts_after_60_seconds(clocked):
+    auth, clock = clocked
+    email = DEMO_ACCOUNTS["engineer"].email
+    for _ in range(MAX_FAILURES):
+        auth.authenticate(email, "wrong")
+    clock.now += 30
+    result = auth.authenticate(email, DEMO_PASSWORD)
+    assert (result.status, result.retry_after) == ("rate_limited", 30)
+    clock.now += 29.5
+    assert auth.authenticate(email, DEMO_PASSWORD).retry_after == 1
+    clock.now += 0.5
+    assert auth.authenticate(email, DEMO_PASSWORD).status == "ok"
+
+
+def test_lockout_starts_fresh_after_it_lifts(clocked):
+    auth, clock = clocked
+    email = DEMO_ACCOUNTS["engineer"].email
+    for _ in range(MAX_FAILURES):
+        auth.authenticate(email, "wrong")
+    clock.now += 61
+    assert auth.authenticate(email, "wrong").status == "invalid"  # counter restarted at 1
+    assert auth.authenticate(email, DEMO_PASSWORD).status == "ok"
+
+
+def test_successful_sign_in_clears_failures(clocked):
+    auth, _ = clocked
+    email = DEMO_ACCOUNTS["engineer"].email
+    for _ in range(MAX_FAILURES - 1):
+        auth.authenticate(email, "wrong")
+    assert auth.authenticate(email, DEMO_PASSWORD).status == "ok"
+    for _ in range(MAX_FAILURES - 1):
+        assert auth.authenticate(email, "wrong").status == "invalid"
+    assert auth.authenticate(email, DEMO_PASSWORD).status == "ok"
+
+
+def test_failure_tracking_evicts_oldest_not_everything(clocked, monkeypatch):
+    from app.services.mock import auth as auth_module
+
+    monkeypatch.setattr(auth_module, "MAX_TRACKED", 3)
+    auth, _ = clocked
+    email = DEMO_ACCOUNTS["engineer"].email
+    for _ in range(MAX_FAILURES):
+        auth.authenticate(email, "wrong")
+    auth.authenticate("a@example.com", "x")
+    auth.authenticate("b@example.com", "x")  # at the limit: nothing evicted yet
+    assert auth.authenticate(email, DEMO_PASSWORD).status == "rate_limited"
+    auth.authenticate("c@example.com", "x")  # evicts the oldest entry (the locked one)
+    tracked = auth.store.data["auth_failures"]
+    assert len(tracked) == 3
+    assert list(tracked) == ["a@example.com", "b@example.com", "c@example.com"]
+
+
 def test_no_demo_password_means_nobody_signs_in():
     store = Store()
     store.reset()

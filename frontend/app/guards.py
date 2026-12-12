@@ -23,7 +23,8 @@ MAX_NEXT_LENGTH = 2048
 def _is_local_path(value: str) -> bool:
     if not value.startswith("/") or value.startswith("//"):
         return False
-    if "\\" in value or any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+    # isprintable() is False for C0/C1 controls, DEL and U+2028/U+2029 separators.
+    if "\\" in value or not value.isprintable():
         return False
     parts = urlsplit(value)
     return not parts.scheme and not parts.netloc
@@ -33,7 +34,8 @@ def safe_next(target: str | None, default: str) -> str:
     """Return ``target`` if it is a local relative path on this site, else ``default``.
 
     Accepted: starts with one ``/`` (not ``//`` or ``/\\``), no scheme or host,
-    no backslash, no control characters, at most 2048 characters, and the same
+    no backslash, only printable characters (no C0/C1 controls, no U+2028 or
+    U+2029), at most 2048 characters, and the same
     still holds after percent-decoding (so ``/%2F%2Fevil.com`` and
     ``/%0d%0a...`` are refused too).
     """
@@ -75,7 +77,8 @@ def _current_page() -> str:
     else:
         candidate = None
     if candidate is None and request.method == "GET":
-        candidate = request.full_path.rstrip("?")
+        # Werkzeug's full_path always appends "?"; keep it only when there is a query.
+        candidate = request.full_path if request.query_string else request.path
     return safe_next(candidate, "/")
 
 
@@ -88,6 +91,20 @@ def unauthenticated() -> Response:
     if request.headers.get("HX-Request"):
         return Response(status=401, headers={"HX-Redirect": target})
     return redirect(target)
+
+
+def csrf_failed(error) -> Response | tuple[str, int]:
+    """CSRF check failed (it runs before any guard).
+
+    An expired session loses the CSRF secret, so an HTMX action after expiry
+    lands here: answer like a guard (401 + HX-Redirect, or 302 to /login).
+    A signed-in user posting without a valid token gets a plain 400 page.
+    """
+    from flask import render_template
+
+    if request.headers.get("HX-Request") or not current_user.is_authenticated:
+        return unauthenticated()
+    return render_template("errors/400.html", back_url=role_dashboard_url(current_user.role)), 400
 
 
 def _guard(check: Callable[[object], bool], message: str | None = None):

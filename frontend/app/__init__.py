@@ -55,7 +55,11 @@ def create_app(config: dict | None = None) -> Flask:
 
 
 def _register_error_handlers(app: Flask) -> None:
-    from app.guards import role_dashboard_url
+    from flask_wtf.csrf import CSRFError
+
+    from app.guards import csrf_failed, role_dashboard_url
+
+    app.register_error_handler(CSRFError, csrf_failed)
 
     @app.errorhandler(403)
     def forbidden(error):

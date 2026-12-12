@@ -6,6 +6,7 @@ class Config:
     SERVICES = "mock"
     MOCK = True
     WTF_CSRF_ENABLED = True
+    WTF_CSRF_TIME_LIMIT = None  # the token lives as long as the session
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
     SITE_NAME = "Engineers Co"

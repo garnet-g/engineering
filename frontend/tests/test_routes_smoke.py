@@ -71,17 +71,33 @@ def test_walk_every_get_route(smoke_app, role):
     for endpoint, params in _walkable(smoke_app):
         with smoke_app.test_request_context():
             path = url_for(endpoint, **params)
-        for headers in ({}, {"HX-Request": "true"}):
-            resp = client.get(path, headers=headers)
-            status = resp.status_code
-            if status not in ALLOWED:
-                failures.append(f"{path} {headers} -> {status}")
-            elif role is None and status == 302:
-                if urlsplit(resp.headers["Location"]).path != "/login":
-                    failures.append(f"{path} redirected anonymous to {resp.headers['Location']}")
-            elif role is None and status == 401 and "HX-Redirect" not in resp.headers:
-                failures.append(f"{path} 401 without HX-Redirect")
-            elif role is not None and status in (302, 401) and \
-                    urlsplit(resp.headers.get("Location", "")).path == "/login":
-                failures.append(f"{path} sent signed-in {role} to /login")
+        for htmx in (False, True):
+            failures += _check(path, role, htmx, client.get(path, headers={"HX-Request": "true"} if htmx else {}))
     assert not failures, "\n".join(failures)
+
+
+def _login_path(url: str | None) -> bool:
+    return urlsplit(url or "").path == "/login"
+
+
+def _check(path, role, htmx, resp) -> list[str]:
+    """Problems with one response, given who asked and whether it was HTMX."""
+    status, where = resp.status_code, f"{path} ({'htmx' if htmx else 'page'}, {role or 'anonymous'})"
+    if status not in ALLOWED:
+        return [f"{where} -> {status}"]
+    location, hx_redirect = resp.headers.get("Location"), resp.headers.get("HX-Redirect")
+    if role is None and htmx:
+        # A guard hit on an HTMX request must be 401 + HX-Redirect, never a 302
+        # (htmx would follow it and inject the login page into a fragment).
+        if status == 302:
+            return [f"{where} answered 302 to an HTMX request"]
+        if status == 401 and not _login_path(hx_redirect):
+            return [f"{where} 401 without HX-Redirect to /login: {hx_redirect!r}"]
+    elif role is None:
+        if status == 302 and not _login_path(location):
+            return [f"{where} redirected to {location}"]
+        if status == 401:
+            return [f"{where} answered 401 to a plain request"]
+    elif _login_path(location) or _login_path(hx_redirect) or status == 401:
+        return [f"{where} sent a signed-in user to /login"]
+    return []

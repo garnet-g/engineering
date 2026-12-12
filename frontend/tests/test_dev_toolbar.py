@@ -135,10 +135,25 @@ def test_dev_state_changes_require_post(client):
 
 
 def test_dev_posts_require_csrf_token():
+    import re
+
     app = create_app({"TESTING": True})
     client = app.test_client()
+    # Anonymous without a token: treated like an expired session, nothing changes.
     for path in ("/_dev/switch", "/_dev/scenario", "/_dev/reset"):
-        assert client.post(path, data={"account": "admin"}).status_code == 400
+        resp = client.post(path, data={"account": "admin", "flag": "server_error"})
+        assert resp.status_code == 302 and resp.headers["Location"].startswith("/login?")
+    assert client.get_cookie("dev_scenario") is None
+    with client.session_transaction() as sess:
+        assert "_user_id" not in sess
+    # Signed in without a token: 400, still nothing changes.
+    token = re.search(r'name="csrf_token" value="([^"]+)"', client.get("/_dev").get_data(as_text=True)).group(1)
+    client.post("/_dev/switch", data={"account": "engineer", "csrf_token": token})
+    for path in ("/_dev/switch", "/_dev/scenario", "/_dev/reset"):
+        assert client.post(path, data={"account": "admin", "flag": "server_error"}).status_code == 400
+    assert client.get_cookie("dev_scenario") is None
+    with client.session_transaction() as sess:
+        assert sess["_user_id"] == DEMO_ACCOUNTS["engineer"].user.id
 
 
 def test_dev_routes_absent_when_not_mock():

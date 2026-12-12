@@ -32,6 +32,13 @@ HOSTILE = [
     "jobs",
     "evil.com",
     "/" + "a" * 3000,
+    # C1 controls and Unicode line/paragraph separators, raw and encoded
+    "/jobs\x85",
+    "/jobs\x9bx",
+    "/jobs x",
+    "/jobs ",
+    "/%C2%85jobs",
+    "/%E2%80%A8jobs",
 ]
 
 
@@ -40,7 +47,8 @@ def test_safe_next_rejects_external(value):
     assert safe_next(value, "/dashboard") == "/dashboard"
 
 
-@pytest.mark.parametrize("value", ["/jobs?q=a", "/", "/me/applications", "/jobs?q=a&page=2#top"])
+@pytest.mark.parametrize("value", ["/jobs?q=a", "/", "/me/applications", "/jobs?q=a&page=2#top",
+                                   "/jobs?q=caf%C3%A9", "/jobs?q=a%20b"])
 def test_safe_next_keeps_local_paths(value):
     assert safe_next(value, "/dashboard") == value
 
@@ -118,6 +126,12 @@ def test_anonymous_redirected_to_login_with_next(gclient, path):
 def test_anonymous_redirect_without_query_has_no_trailing_question_mark(gclient):
     resp = gclient.get("/t/private")
     assert resp.headers["Location"] == "/login?next=/t/private"
+    assert gclient.get("/t/private?").headers["Location"] == "/login?next=/t/private"
+
+
+def test_anonymous_redirect_keeps_question_mark_that_is_part_of_the_query(gclient):
+    resp = gclient.get("/t/private?a?")
+    assert _next_of(resp.headers["Location"]) == "/t/private?a?"
 
 
 def test_wrong_role_gets_403_page(glogin):
@@ -203,6 +217,77 @@ def test_plain_post_unauthenticated_uses_same_site_referrer(gclient):
     assert _next_of(resp.headers["Location"]) == "/jobs/x"
     resp = gclient.post("/t/action", headers={"Referer": "https://evil.com/x"})
     assert _next_of(resp.headers["Location"]) == "/"
+
+
+@pytest.fixture
+def csrf_client():
+    """CSRF protection on, as in production, plus a guarded POST route."""
+    app = create_app({"TESTING": True, "WTF_CSRF_ENABLED": True})
+
+    @app.post("/t/action")
+    @login_required
+    def t_action():
+        return "done"
+
+    return app.test_client()
+
+
+def _csrf_token(client) -> str:
+    import re
+
+    html = client.get("/_dev").get_data(as_text=True)
+    return re.search(r'name="csrf_token" value="([^"]+)"', html).group(1)
+
+
+def test_csrf_token_lives_as_long_as_the_session(app):
+    assert app.config["WTF_CSRF_TIME_LIMIT"] is None
+
+
+def test_expired_session_htmx_post_gets_401_with_hx_redirect(csrf_client):
+    # No session cookie at all: CSRF fails before the guard runs.
+    resp = csrf_client.post(
+        "/t/action",
+        headers={"HX-Request": "true", "HX-Current-URL": "http://localhost/me/alerts?tab=sms"},
+    )
+    assert resp.status_code == 401
+    assert _next_of(resp.headers["HX-Redirect"]) == "/me/alerts?tab=sms"
+    assert "Location" not in resp.headers
+
+
+def test_expired_session_htmx_post_to_unguarded_route_also_redirects(csrf_client):
+    resp = csrf_client.post("/_dev/reset", headers={"HX-Request": "true",
+                                                    "HX-Current-URL": "http://localhost/_dev"})
+    assert resp.status_code == 401
+    assert _next_of(resp.headers["HX-Redirect"]) == "/_dev"
+
+
+def test_expired_session_plain_post_redirects_to_login(csrf_client):
+    resp = csrf_client.post("/t/action", headers={"Referer": "http://localhost/jobs/x"})
+    assert resp.status_code == 302
+    assert _next_of(resp.headers["Location"]) == "/jobs/x"
+
+
+def test_signed_in_post_without_token_is_400_not_redirect(csrf_client):
+    token = _csrf_token(csrf_client)
+    assert csrf_client.post("/_dev/switch", data={"account": "engineer", "csrf_token": token}).status_code == 302
+    resp = csrf_client.post("/t/action", data={})
+    assert resp.status_code == 400
+    assert "Location" not in resp.headers and "HX-Redirect" not in resp.headers
+    body = resp.get_data(as_text=True)
+    assert "<html" in body and "reload the page" in body.lower()
+    # with the token it goes through
+    token = _csrf_token(csrf_client)
+    assert csrf_client.post("/t/action", data={"csrf_token": token}).status_code == 200
+
+
+@pytest.mark.parametrize("current", ["https://evil.com/x", "//evil.com", "http://evil.com@localhost.evil.com/",
+                                     "javascript:alert(1)", "http://localhost/\\evil.com"])
+def test_csrf_failure_never_redirects_off_site(csrf_client, current):
+    resp = csrf_client.post("/t/action", headers={"HX-Request": "true", "HX-Current-URL": current})
+    assert resp.status_code == 401
+    target = resp.headers["HX-Redirect"]
+    assert "evil" not in target
+    assert _next_of(target).startswith("/") and not _next_of(target).startswith("//")
 
 
 def test_guards_work_when_mock_is_off():
