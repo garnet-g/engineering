@@ -1,5 +1,8 @@
+import os
+
+
 class Config:
-    SECRET_KEY = "dev-only-change-me"
+    SECRET_KEY = os.environ.get("SECRET_KEY")
     SERVICES = "mock"
     MOCK = True
     WTF_CSRF_ENABLED = True

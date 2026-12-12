@@ -1,5 +1,8 @@
+import os
 import subprocess
 import sys
+
+import pytest
 from pathlib import Path
 
 from app import create_app
@@ -21,7 +24,7 @@ def test_session_cookie_flags():
     assert app.config["SESSION_COOKIE_HTTPONLY"] is True
     assert app.config["SESSION_COOKIE_SAMESITE"] == "Lax"
     assert app.config["SESSION_COOKIE_SECURE"] is False
-    prod = create_app({"TESTING": True, "MOCK": False})
+    prod = create_app({"TESTING": True, "MOCK": False, "SECRET_KEY": "x"})
     assert prod.config["SESSION_COOKIE_SECURE"] is True
 
 
@@ -40,3 +43,33 @@ def test_budgets_script_passes():
         capture_output=True, text=True, cwd=ROOT,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_secret_key_random_in_mock_mode(monkeypatch):
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    a = create_app({"MOCK": True})
+    b = create_app({"MOCK": True})
+    assert a.config["SECRET_KEY"] and b.config["SECRET_KEY"]
+    assert a.config["SECRET_KEY"] != b.config["SECRET_KEY"]
+
+
+def test_missing_secret_key_raises_when_not_mock(monkeypatch):
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="SECRET_KEY must be set"):
+        create_app({"MOCK": False, "TESTING": False})
+
+
+def test_secret_key_taken_from_environment(monkeypatch):
+    monkeypatch.setenv("SECRET_KEY", "from-env")
+    assert create_app({"MOCK": False}).config["SECRET_KEY"] == "from-env"
+
+
+def test_budgets_script_fails_when_css_missing(tmp_path):
+    (tmp_path / "js").mkdir()
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "check_budgets.py")],
+        capture_output=True, text=True, cwd=ROOT,
+        env={**os.environ, "BUDGET_STATIC_DIR": str(tmp_path)},
+    )
+    assert result.returncode == 1
+    assert "MISSING" in result.stdout

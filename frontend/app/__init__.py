@@ -1,3 +1,5 @@
+import os
+
 from flask import Flask
 
 from app.config import Config
@@ -12,6 +14,15 @@ def create_app(config: dict | None = None) -> Flask:
     # Secure cookies whenever we are not running against mocks, unless overridden.
     if not (config and "SESSION_COOKIE_SECURE" in config):
         app.config["SESSION_COOKIE_SECURE"] = not app.config["MOCK"]
+
+    if not app.config.get("SECRET_KEY"):
+        # Re-read at call time so the environment can change after import.
+        app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
+    if not app.config["SECRET_KEY"]:
+        if app.config["MOCK"] or app.config.get("TESTING"):
+            app.config["SECRET_KEY"] = os.urandom(32)
+        else:
+            raise RuntimeError("SECRET_KEY must be set")
 
     csrf.init_app(app)
 
