@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from flask import render_template
 
 from app.blueprints.dev import bp
-from contracts.models import FormState, Page
+from contracts.models import FormState, Money, Page
 
 
 def _sample_jobs() -> list[SimpleNamespace]:
@@ -18,21 +18,21 @@ def _sample_jobs() -> list[SimpleNamespace]:
             id="j1", slug="senior-structural-engineer-mara", title="Senior Structural Engineer",
             company=company("Mara Structures", "mara-structures", True),
             location="Nairobi, Kenya", remote=False, type="Full-time", discipline="Civil",
-            salary_min=280000, salary_max=380000, currency="KES",
+            salary_min=Money(280000), salary_max=Money(380000),
             posted_at=now - timedelta(days=2), expires_at=now + timedelta(days=28), saved=False,
         ),
         SimpleNamespace(
             id="j2", slug="electrical-design-engineer-savanna", title="Electrical Design Engineer",
             company=company("Savanna Grid", "savanna-grid", True),
             location="Nairobi · Hybrid", remote=False, type="Full-time", discipline="Electrical",
-            salary_min=220000, salary_max=300000, currency="KES",
+            salary_min=Money(220000), salary_max=None,
             posted_at=now - timedelta(hours=4), expires_at=now + timedelta(days=30), saved=True,
         ),
         SimpleNamespace(
             id="j3", slug="water-treatment-process-engineer-maji", title="Water Treatment Process Engineer",
             company=company("Maji Works", "maji-works", False),
             location="Kisumu, Kenya", remote=False, type="Full-time", discipline="Civil",
-            salary_min=None, salary_max=None, currency="KES",
+            salary_min=None, salary_max=None,
             posted_at=now - timedelta(days=21), expires_at=now + timedelta(days=9), saved=False,
         ),
     ]

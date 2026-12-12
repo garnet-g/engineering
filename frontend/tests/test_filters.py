@@ -25,10 +25,39 @@ def test_money_keeps_currency_and_tolerates_none():
     assert money(None) == ""
 
 
-def test_money_range_shares_one_currency_prefix():
-    assert money_range(280000, 380000) == "KES 280k – 380k"
-    assert money_range(280000, None) == "KES 280k"
+def test_money_range_takes_money_and_shares_one_currency_prefix():
+    assert money_range(Money(280000), Money(380000)) == "KES 280k – 380k"
+    assert money_range(Money(280000), None) == "From KES 280k"
+    assert money_range(None, Money(380000)) == "Up to KES 380k"
+    assert money_range(Money(1200, "USD"), Money(1500, "USD")) == "USD 1.2k – 1.5k"
     assert money_range(None, None) == ""
+
+
+def _card(app, **salary):
+    from types import SimpleNamespace
+
+    job = SimpleNamespace(
+        id="j1", slug="s", title="Site Engineer", location="Nairobi", type="Full-time",
+        saved=False, company=SimpleNamespace(name="Mara Structures", slug="m", verified=True),
+        salary_min=salary.get("lo"), salary_max=salary.get("hi"),
+    )
+    with app.test_request_context():
+        return render_template_string(
+            '{% import "components/cards.html" as cards %}{{ cards.job_card(job) }}', job=job
+        )
+
+
+def test_job_card_shows_money_salary_per_month(app):
+    html = _card(app, lo=Money(280000), hi=Money(380000))
+    assert "KES 280k – 380k <span>/ month</span>" in html
+    assert "From KES 280k <span>/ month</span>" in _card(app, lo=Money(280000))
+    assert "Up to KES 380k <span>/ month</span>" in _card(app, hi=Money(380000))
+
+
+def test_job_card_without_salary(app):
+    html = _card(app)
+    assert "Salary not listed" in html
+    assert "/ month" not in html
 
 
 def test_initials():

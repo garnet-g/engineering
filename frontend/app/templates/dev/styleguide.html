@@ -185,7 +185,7 @@
   </div>
   {% endcall %}
 
-  {% call section("job_card", "cards.html", "Verified and saved, unverified without a salary.") %}
+  {% call section("job_card", "cards.html", "Verified with a salary range; saved with a minimum only; unverified without a salary.") %}
   <div class="grid gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
     {%- for j in jobs %}{{ cards.job_card(j) }}{% endfor %}
   </div>

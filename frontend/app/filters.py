@@ -35,12 +35,16 @@ def money(value: Money | None, compact: bool = False) -> str:
     return f"{value.currency} {amount}"
 
 
-def money_range(low: int | None, high: int | None, currency: str = "KES") -> str:
-    """A compact salary range with one currency prefix: ``"KES 280k – 380k"``."""
-    parts = [_compact(v) for v in (low, high) if v is not None]
-    if not parts:
-        return ""
-    return f"{currency} " + " – ".join(parts)
+def money_range(low: Money | None, high: Money | None) -> str:
+    """Compact salary range built on ``money``: ``"KES 280k – 380k"``,
+    ``"From KES 280k"``, ``"Up to KES 380k"``, or ``""`` when neither is set."""
+    if low and high:
+        return f"{money(low, compact=True)} – {_compact(high.amount)}"
+    if low:
+        return f"From {money(low, compact=True)}"
+    if high:
+        return f"Up to {money(high, compact=True)}"
+    return ""
 
 
 def _as_utc(dt: datetime) -> datetime:

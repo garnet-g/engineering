@@ -21,8 +21,9 @@
 } -%}
 {%- if job.remote %}{% set _ = data.update({"jobLocationType": "TELECOMMUTE"}) %}{% endif -%}
 {%- if job.salary_min or job.salary_max %}
-{%- set _ = data.update({"baseSalary": {"@type": "MonetaryAmount", "currency": job.currency or "KES",
-  "value": {"@type": "QuantitativeValue", "minValue": job.salary_min, "maxValue": job.salary_max, "unitText": "MONTH"}}}) %}
+{%- set _ = data.update({"baseSalary": {"@type": "MonetaryAmount", "currency": (job.salary_min or job.salary_max).currency,
+  "value": {"@type": "QuantitativeValue", "minValue": job.salary_min.amount if job.salary_min else None,
+            "maxValue": job.salary_max.amount if job.salary_max else None, "unitText": "MONTH"}}}) %}
 {%- endif -%}
 {%- set clean = {} %}{% for k, v in data.items() if v is not none %}{% set _ = clean.update({k: v}) %}{% endfor -%}
 <script type="application/ld+json">{{ clean|tojson }}</script>

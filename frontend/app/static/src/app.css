@@ -168,7 +168,7 @@
   /* Footer ------------------------------------------------------------- */
   .site-footer { @apply mt-5 bg-sand pb-28 pt-11 text-sm text-muted lg:pb-11; }
   .site-footer b { @apply mb-2 block text-ink; }
-  .site-footer a { @apply inline-block py-1 hover:text-ink hover:underline; }
+  .site-footer a { @apply inline-flex items-center hover:text-ink hover:underline; min-height: 44px; }
 
   /* Bottom tab bar (phones) ------------------------------------------- */
   .tabbar { @apply fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-line bg-white; padding: 4px 0 calc(6px + env(safe-area-inset-bottom)); }

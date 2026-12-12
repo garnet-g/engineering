@@ -26,7 +26,7 @@ def test_styleguide_renders_every_macro(client):
 
 def test_styleguide_shows_states(client):
     body = client.get("/styleguide").get_data(as_text=True)
-    assert "disabled" in body
+    assert re.search(r"<(button|input|select)\b[^>]*\sdisabled[\s>]", body)
     assert 'aria-invalid="true"' in body  # field error state
     assert 'data-upload-kind="cv"' in body
     assert "application/ld+json" in body

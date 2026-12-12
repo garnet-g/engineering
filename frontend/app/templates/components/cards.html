@@ -3,10 +3,10 @@
 {% from "components/ui.html" import icon, avatar, badge, verified_badge %}
 
 {# job: JobSummary (id, slug, title, company{name, slug, verified}, location, type,
-   salary_min, salary_max, currency, saved) #}
+   salary_min: Money | None, salary_max: Money | None, saved) #}
 {% macro job_card(job) -%}
 {%- set co = job.company -%}
-{%- set salary = job.salary_min|money_range(job.salary_max, job.currency or "KES") -%}
+{%- set salary = job.salary_min|money_range(job.salary_max) -%}
 <article class="job-card">
   <div class="thumb" style="{{ co.name|tile }}">
     {%- if co.verified %}<span class="tag">{{ icon("shield") }}Verified</span>{% endif %}
