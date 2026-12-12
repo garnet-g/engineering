@@ -9,8 +9,11 @@ def init_services(app: Flask) -> None:
             raise RuntimeError("real services not configured")
         return
     from app.services.mock import build_mock_services
+    from app.services.mock.fixtures.users import DEMO_PASSWORD
 
-    app.extensions["services"] = build_mock_services()
+    # The shared demo password is a dev-only constant: never enabled without MOCK.
+    demo_password = (app.config.get("DEMO_PASSWORD") or DEMO_PASSWORD) if app.config["MOCK"] else None
+    app.extensions["services"] = build_mock_services(demo_password=demo_password)
 
 
 def get_services() -> Services:

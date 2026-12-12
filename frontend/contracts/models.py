@@ -74,3 +74,19 @@ class CurrentUser:
     permissions: list[str] = field(default_factory=list)
     unread_notifications: int = 0
     unread_messages: int = 0
+
+
+AuthStatus = Literal["ok", "needs_2fa", "invalid", "rate_limited"]
+
+
+@dataclass(frozen=True)
+class AuthResult:
+    """Outcome of a sign-in attempt.
+
+    ``user_id`` is set for ``ok`` and ``needs_2fa`` only. ``invalid`` never says
+    which field was wrong. ``retry_after`` (seconds) is set for ``rate_limited``.
+    """
+
+    status: AuthStatus
+    user_id: str | None = None
+    retry_after: int | None = None

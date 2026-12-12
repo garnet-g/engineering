@@ -1,0 +1,69 @@
+{# context: accounts: list[DemoAccount], flags: dict[str, str], demo_password: str, scenario_flags: frozenset[str], current_user #}
+{% extends "layouts/app.html" %}
+{% import "components/ui.html" as ui %}
+{% block title %}Dev toolbar · Engineers Co{% endblock %}
+{% block heading %}Dev toolbar{% endblock %}
+{% block content %}
+<div class="grid grid-cols-1 gap-6">
+  <section class="rounded-card border border-line bg-white p-5 sm:p-6" aria-labelledby="dev-accounts">
+    <h2 id="dev-accounts" class="text-xl font-bold">Demo accounts</h2>
+    <p class="mt-1 text-sm text-muted">
+      {%- if current_user.is_authenticated %}
+      Signed in as <b>{{ current_user.name }}</b> ({{ current_user.role }}{% if current_user.company_role %}, {{ current_user.company_role }}{% endif %}).
+      {%- else %}
+      Not signed in.
+      {%- endif %}
+      Every demo account also signs in on the login page with the password <code>{{ demo_password }}</code>.
+    </p>
+    <ul class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+      {%- for account in accounts %}
+      <li>
+        <form method="post" action="{{ url_for('dev.switch') }}" class="flex items-center justify-between gap-3 rounded-btn border border-line p-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <span class="min-w-0">
+            <b class="block">{{ account.label }}</b>
+            <span class="block truncate text-sm text-muted">{{ account.user.name }} · {{ account.email }}</span>
+          </span>
+          <button class="btn btn-outline btn-sm shrink-0" type="submit" name="account" value="{{ account.key }}"
+            {%- if current_user.is_authenticated and current_user.id == account.user.id %} aria-pressed="true"{% endif %}>Use</button>
+        </form>
+      </li>
+      {%- endfor %}
+    </ul>
+    <form method="post" action="{{ url_for('dev.switch') }}" class="mt-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-ghost btn-sm" type="submit" name="account" value="anonymous">Sign out (anonymous)</button>
+    </form>
+  </section>
+
+  <section class="rounded-card border border-line bg-white p-5 sm:p-6" aria-labelledby="dev-scenarios">
+    <h2 id="dev-scenarios" class="text-xl font-bold">Scenarios</h2>
+    <p class="mt-1 text-sm text-muted">Force states the mock shows. Saved in a cookie for this browser.</p>
+    <form method="post" action="{{ url_for('dev.scenario') }}" class="mt-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <fieldset>
+        <legend class="sr-only">Active scenarios</legend>
+        <div class="grid grid-cols-1 gap-1 sm:grid-cols-2">
+          {%- for flag, label in flags.items() %}
+          <label class="flex min-h-[44px] items-center gap-3">
+            <input type="checkbox" name="flag" value="{{ flag }}"{% if flag in scenario_flags %} checked{% endif %}>
+            <span>{{ label }} <code class="text-xs text-muted">{{ flag }}</code></span>
+          </label>
+          {%- endfor %}
+        </div>
+      </fieldset>
+      <button class="btn btn-primary btn-sm mt-4" type="submit">Apply scenarios</button>
+    </form>
+  </section>
+
+  <section class="rounded-card border border-line bg-white p-5 sm:p-6" aria-labelledby="dev-reset">
+    <h2 id="dev-reset" class="text-xl font-bold">Data</h2>
+    <p class="mt-1 text-sm text-muted">Throw away changes made in this process and reload the fixtures.</p>
+    <form method="post" action="{{ url_for('dev.reset') }}" class="mt-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-outline btn-sm" type="submit">Reset mock data</button>
+    </form>
+    <p class="mt-4 text-sm"><a class="underline underline-offset-4" href="{{ url_for('dev.styleguide') }}">Styleguide</a></p>
+  </section>
+</div>
+{% endblock %}

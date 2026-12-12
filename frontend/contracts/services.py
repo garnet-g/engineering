@@ -6,9 +6,28 @@ Each Protocol is filled in by the task that owns the domain.
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from contracts.models import AuthResult, CurrentUser
+
 
 class AuthService(Protocol):
     """Sign-up, sign-in, verification, password reset and sessions."""
+
+    def authenticate(self, identifier: str, password: str) -> AuthResult:
+        """Check an email address or phone number and a password.
+
+        Returns ``ok`` with the user id, ``needs_2fa`` with the user id when the
+        account has two-factor sign-in on (the caller then asks for the code and
+        must not start a session yet), ``invalid`` for any wrong or unknown
+        identifier or password (never say which), or ``rate_limited`` with
+        ``retry_after`` seconds after too many failures. Called by anyone.
+        """
+        ...
+
+    def get_user(self, user_id: str) -> CurrentUser | None:
+        """The signed-in user's ``CurrentUser`` (the ``current_user`` contract),
+        or None when the id is unknown or the account is disabled. Called on
+        every request by the session user loader; it must be cheap."""
+        ...
 
 
 class JobService(Protocol):

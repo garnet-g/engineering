@@ -13,11 +13,13 @@ from app.services.mock.store import Store
 from app.services.mock.uploads import MockUploadService
 
 
-def build_mock_services() -> Services:
+def build_mock_services(demo_password: str | None = None) -> Services:
+    """`demo_password` is the shared demo-account password; pass it only when
+    MOCK is on. Without it no demo account can sign in with a password."""
     store = Store()
     store.reset()
     return Services(
-        auth=MockAuthService(store),
+        auth=MockAuthService(store, demo_password=demo_password),
         jobs=MockJobService(store),
         applications=MockApplicationService(store),
         profiles=MockProfileService(store),

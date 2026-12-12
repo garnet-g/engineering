@@ -1,9 +1,10 @@
 import os
 
-from flask import Flask
+from flask import Flask, render_template
+from flask_login import current_user
 
 from app.config import Config
-from app.extensions import csrf
+from app.extensions import csrf, login_manager
 
 
 def create_app(config: dict | None = None) -> Flask:
@@ -25,14 +26,22 @@ def create_app(config: dict | None = None) -> Flask:
             raise RuntimeError("SECRET_KEY must be set")
 
     csrf.init_app(app)
+    # Our context processor (app.context) provides current_user to templates.
+    login_manager.init_app(app, add_context_processor=False)
 
     from app.filters import register_filters
 
     register_filters(app)
 
+    from app.context import register_context
+
+    register_context(app)
+
     from app.services import init_services
 
     init_services(app)
+
+    _register_error_handlers(app)
 
     from app.blueprints.home.routes import bp as home_bp
 
@@ -43,3 +52,14 @@ def create_app(config: dict | None = None) -> Flask:
 
         app.register_blueprint(dev_bp)
     return app
+
+
+def _register_error_handlers(app: Flask) -> None:
+    from app.guards import role_dashboard_url
+
+    @app.errorhandler(403)
+    def forbidden(error):
+        back = role_dashboard_url(current_user.role if current_user.is_authenticated else None)
+        # Only a message passed to abort(403, description=...) is shown; not werkzeug's default.
+        message = vars(error).get("description")
+        return render_template("errors/403.html", message=message, back_url=back), 403
