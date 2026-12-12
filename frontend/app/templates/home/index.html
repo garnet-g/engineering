@@ -1,7 +1,97 @@
-{# context: none #}
+{# context: latest: list[JobSummary], cities: list[tuple[str, int]], hiring: list[tuple[CompanyRef, int]], disciplines: list[{slug, label, count, roles: list[str]}], filters: JobFilters (empty; supplies option labels), current_user #}
 {% extends "layouts/public.html" %}
+{% import "components/ui.html" as ui %}
+{% import "components/cards.html" as cards %}
+
+{% set DISCIPLINE_ICONS = {"civil": "c-civil", "electrical": "c-elec", "mechanical": "c-mech", "software": "c-soft"} %}
+
+{% block title %}Engineering jobs in Kenya · Engineers Co{% endblock %}
+
 {% block content %}
-<div class="wrap py-16">
-  <h1 class="text-4xl font-extrabold">Engineering jobs in Kenya and across Africa.</h1>
+{%- set can_save = current_user.role in (none, "engineer") %}
+<section class="hero" aria-labelledby="hero-title">
+  <div class="wrap">
+    <h1 id="hero-title">Engineering jobs in Kenya and across Africa.</h1>
+    <p class="lead">Roles for civil, electrical, mechanical and software engineers. Employers we have checked carry a verified badge.</p>
+    <form class="search-pill" action="{{ url_for('jobs.list') }}" method="get" role="search" aria-label="Search jobs">
+      <label class="field"><span>What</span>
+        <input type="search" name="q" maxlength="100" autocomplete="off" placeholder="Role, skill or software, e.g. Civil 3D"></label>
+      <label class="field"><span>Where</span>
+        <select name="location">
+          <option value="">Anywhere</option>
+          {%- for key, label in filters.LOCATIONS.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select></label>
+      <label class="field"><span>Discipline</span>
+        <select name="discipline">
+          <option value="">Any</option>
+          {%- for key, label in filters.DISCIPLINES.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select></label>
+      <button class="btn btn-primary" type="submit">{{ ui.icon("search") }}Search</button>
+    </form>
+  </div>
+</section>
+
+<div class="wrap">
+  <nav class="cats" aria-label="Disciplines">
+    {%- for d in disciplines %}
+    <a class="cat" href="{{ url_for('jobs.by_discipline', slug=d.slug) }}">{{ ui.icon(DISCIPLINE_ICONS.get(d.slug, "c-civil")) }}{{ d.label }}</a>
+    {%- endfor %}
+  </nav>
+
+  <section class="sec" aria-labelledby="latest-title">
+    <div class="sec-h"><h2 id="latest-title">Latest roles</h2><a href="{{ url_for('jobs.list') }}">See all roles</a></div>
+    {%- if latest %}
+    <ul class="job-grid" role="list">
+      {%- for job in latest %}<li>{{ cards.job_card(job, can_save=can_save) }}</li>{% endfor %}
+    </ul>
+    {%- else %}
+    {{ ui.empty_state("No open roles right now", "Check back soon, or create an alert to hear about new roles first.", action={"label": "Create an alert", "href": url("jobs.alerts")}) }}
+    {%- endif %}
+  </section>
+
+  {%- if cities %}
+  <section class="sec" aria-labelledby="places-title">
+    <div class="sec-h"><h2 id="places-title">Where the work is</h2><a href="{{ url_for('jobs.list') }}">All locations</a></div>
+    <ul class="places" role="list">
+      {%- for name, count in cities %}
+      <li><a class="place" href="{{ url_for('jobs.by_location', slug=name|lower|replace(' ', '-')) }}"><b>{{ name }}</b><span>{{ count }} role{{ "" if count == 1 else "s" }}</span></a></li>
+      {%- endfor %}
+    </ul>
+  </section>
+  {%- endif %}
+
+  {%- if hiring %}
+  <section class="sec" aria-labelledby="hiring-title">
+    <div class="sec-h"><h2 id="hiring-title">Hiring now</h2><a href="{{ url('employers.directory') }}">All employers</a></div>
+    <ul class="hiring" role="list">
+      {%- for company, count in hiring %}
+      <li>{{ cards.company_card({"name": company.name, "slug": company.slug, "verified": company.verified, "open_jobs": count}) }}</li>
+      {%- endfor %}
+    </ul>
+  </section>
+  {%- endif %}
+
+  <section class="sec" aria-labelledby="disc-title">
+    <div class="sec-h"><h2 id="disc-title">Browse by discipline</h2></div>
+    <div class="disc">
+      {%- for d in disciplines %}
+      <div>
+        <h3><a href="{{ url_for('jobs.by_discipline', slug=d.slug) }}">{{ d.label }}</a> <span>{{ d.count }} role{{ "" if d.count == 1 else "s" }}</span></h3>
+        {%- if d.roles %}
+        <ul role="list">
+          {%- for title in d.roles %}<li><a href="{{ url_for('jobs.list', q=title, discipline=d.slug) }}">{{ title }}</a></li>{% endfor %}
+        </ul>
+        {%- else %}
+        <p class="py-1.5 text-[15px] text-muted">No open roles right now.</p>
+        {%- endif %}
+      </div>
+      {%- endfor %}
+    </div>
+  </section>
+
+  <div class="strip">
+    <span>Hiring engineers? Post a role and reach them directly.</span>
+    {{ ui.button("Post a job", href=url("jobs.post_new"), variant="outline") }}
+  </div>
 </div>
 {% endblock %}

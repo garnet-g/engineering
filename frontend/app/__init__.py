@@ -47,6 +47,10 @@ def create_app(config: dict | None = None) -> Flask:
 
     app.register_blueprint(home_bp)
 
+    from app.blueprints.jobs.routes import bp as jobs_bp
+
+    app.register_blueprint(jobs_bp)
+
     if app.config["MOCK"]:
         from app.blueprints.dev import bp as dev_bp
 

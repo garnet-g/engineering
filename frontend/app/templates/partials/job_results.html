@@ -1,0 +1,30 @@
+{# context: page: Page[JobSummary], filters: JobFilters, heading: str, oob: bool (true for the HTMX fragment), current_user #}
+{% import "components/cards.html" as cards %}
+{% import "components/ui.html" as ui %}
+{%- set can_save = current_user.role in (none, "engineer") %}
+{%- if oob %}
+<title>{{ heading }}{% if filters.q %} matching “{{ filters.q }}”{% endif %}{% if page.page > 1 %}, page {{ page.page }}{% endif %} · Engineers Co</title>
+<span id="results-title" hx-swap-oob="innerHTML">{{ heading }}</span>
+<span id="filter-count" hx-swap-oob="innerHTML">{{ cards.filter_count(filters) }}</span>
+<span id="results-count" hx-swap-oob="innerHTML">{{ page.total }} role{{ "" if page.total == 1 else "s" }}{% if page.pages > 1 %} · page {{ page.page }} of {{ page.pages }}{% endif %}</span>
+{%- endif %}
+{%- if page.items %}
+<ul class="job-grid" role="list">
+  {%- for job in page.items %}
+  <li>{{ cards.job_card(job, can_save=can_save) }}</li>
+  {%- endfor %}
+</ul>
+{{ cards.pagination(page, "jobs.list", hx=True, **filters.to_args(page=None)) }}
+{%- else %}
+<div class="mt-2">
+  {%- if filters.is_filtered %}
+  {{ ui.empty_state("No roles match",
+       ("Nothing matches “" ~ filters.q ~ "”. " if filters.q else "") ~ "Try fewer words or clear the filters to see every open role.",
+       action={"label": "Clear filters", "href": url_for("jobs.list")}) }}
+  <p class="mt-4 text-center text-sm text-muted">Or <a class="font-semibold text-ink underline underline-offset-4" href="{{ url('jobs.alerts', **filters.to_args(page=None, sort=None)) }}">create an alert</a> and we will email you when a role like this is posted.</p>
+  {%- else %}
+  {{ ui.empty_state("No open roles right now", "Check back soon, or create an alert to hear about new roles first.",
+       action={"label": "Create an alert", "href": url("jobs.alerts")}) }}
+  {%- endif %}
+</div>
+{%- endif %}

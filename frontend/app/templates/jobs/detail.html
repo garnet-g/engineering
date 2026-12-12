@@ -1,0 +1,96 @@
+{# context: job: JobDetail, current_user #}
+{% extends "layouts/public.html" %}
+{% import "components/ui.html" as ui %}
+{% import "components/cards.html" as cards %}
+{% import "components/seo.html" as seo %}
+
+{%- set co = job.company %}
+{%- set salary = job.salary_min|money_range(job.salary_max) %}
+{%- set can_save = current_user.role in (none, "engineer") %}
+
+{% block title %}{{ job.title }} at {{ co.name }}, {{ job.location }} · Engineers Co{% endblock %}
+{% block description %}{{ job.title }} at {{ co.name }}, {{ job.location }}. {{ job.type }}{% if salary %}, {{ salary }} a month{% endif %}. {{ job.discipline }} engineering role. Apply with your Engineers Co profile.{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ url_for('jobs.detail', slug=job.slug, _external=True) }}">{% endblock %}
+{% block og %}
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ job.title }} at {{ co.name }}">
+  <meta property="og:description" content="{{ job.location }} · {{ job.type }}{% if salary %} · {{ salary }} a month{% endif %}">
+  <meta property="og:url" content="{{ url_for('jobs.detail', slug=job.slug, _external=True) }}">
+{% endblock %}
+
+{% block content %}
+<div class="wrap">
+  <a class="back-link" href="{{ url_for('jobs.list') }}">{{ ui.icon("back") }}All jobs</a>
+  <div class="banner" style="{{ co.name|tile }}"><span class="mono" aria-hidden="true">{{ (co.name or "?")[0]|upper }}</span></div>
+
+  <div class="d-grid">
+    <article class="d-main">
+      <h1>{{ job.title }}</h1>
+      <p class="d-sub">
+        <span>{{ co.name }}</span>
+        <span>{{ ui.icon("pin") }}{{ job.location }}</span>
+        <span>{{ ui.icon("clock") }}Posted <time datetime="{{ job.posted_at.isoformat() }}">{{ job.posted_at|timeago }}</time></span>
+      </p>
+      <dl class="facts">
+        <div class="fact"><dt>Type</dt><dd>{{ job.type }}</dd></div>
+        <div class="fact"><dt>Discipline</dt><dd>{{ job.discipline }}</dd></div>
+        <div class="fact"><dt>Registration</dt><dd>{{ job.registration_required or "Not needed" }}</dd></div>
+        <div class="fact"><dt>Applicants</dt><dd>{{ job.applicant_count }}</dd></div>
+      </dl>
+
+      <h2>About the role</h2>
+      <div class="prose-job">{{ job.description_html|safe }}</div>
+      {%- if job.responsibilities %}
+      <h2>What you will do</h2>
+      <ul class="ticks">{% for item in job.responsibilities %}<li>{{ item }}</li>{% endfor %}</ul>
+      {%- endif %}
+      {%- if job.requirements %}
+      <h2>What we are looking for</h2>
+      <ul class="ticks">{% for item in job.requirements %}<li>{{ item }}</li>{% endfor %}</ul>
+      {%- endif %}
+      {%- if job.skills %}
+      <h2>Tools and skills</h2>
+      <ul class="flex flex-wrap gap-2" aria-label="Skills">{% for s in job.skills %}<li class="skill">{{ s }}</li>{% endfor %}</ul>
+      {%- endif %}
+    </article>
+
+    <aside class="apply-card" aria-label="Apply for this role">
+      {%- if salary %}
+      <p class="price">{{ salary }} <span>/ month</span></p>
+      {%- else %}
+      <p class="price text-[22px]">Salary not listed</p>
+      {%- endif %}
+      {%- if job.expires_at %}
+      <p class="mt-1 text-sm text-muted">Closes {{ job.expires_at|date }}</p>
+      {%- endif %}
+      <div class="mt-5 grid gap-2.5">
+        {%- if can_save %}
+        {{ ui.button("Apply with your profile", href=url("jobs.apply", slug=job.slug), class_="w-full") }}
+        {{ cards.save_button(job, "button") }}
+        {%- else %}
+        <p class="rounded-btn bg-sand p-3 text-sm text-muted">Engineers apply to this role with their profile.</p>
+        {%- endif %}
+      </div>
+      <hr class="my-5 border-line">
+      <div class="flex items-center gap-3">
+        <span class="tile tile-logo" style="{{ co.name|tile }}" aria-hidden="true">{{ (co.name or "?")[0]|upper }}</span>
+        <div class="min-w-0">
+          <a class="block font-bold hover:underline" href="{{ url('employers.public', slug=co.slug) }}">{{ co.name }}</a>
+          {{ ui.verified_badge(co) }}
+        </div>
+      </div>
+      <p class="note">{{ ui.icon("flag") }}<span>Never pay to apply. <a class="underline underline-offset-2 hover:text-ink" href="{{ url('site.contact', topic='report', job=job.slug) }}">Report this listing</a> if something looks wrong.</span></p>
+    </aside>
+  </div>
+
+  {%- if job.similar %}
+  <section class="sec pb-6" aria-labelledby="similar-title">
+    <div class="sec-h"><h2 id="similar-title">Similar roles</h2><a href="{{ url_for('jobs.by_discipline', slug=job.discipline|lower) }}">More {{ job.discipline|lower }} roles</a></div>
+    <ul class="job-grid" role="list">
+      {%- for item in job.similar %}<li>{{ cards.job_card(item, can_save=can_save) }}</li>{% endfor %}
+    </ul>
+  </section>
+  {%- endif %}
+</div>
+{{ seo.jobposting_jsonld(job) }}
+{% endblock %}

@@ -122,6 +122,6 @@ def test_filters_registered_on_app(app):
 def test_url_helper_falls_back_to_pending_anchor(app):
     with app.test_request_context():
         out = render_template_string(
-            "{{ url('home.index') }}|{{ url('jobs.detail', slug='x') }}"
+            "{{ url('home.index') }}|{{ url('future.page', slug='x') }}"
         )
-    assert out == "/|#pending-jobs.detail"
+    assert out == "/|#pending-future.page"

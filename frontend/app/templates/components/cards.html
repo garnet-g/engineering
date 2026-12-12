@@ -2,9 +2,38 @@
    Cards use attribute access, so view-model objects and plain dicts both work. #}
 {% from "components/ui.html" import icon, avatar, badge, verified_badge %}
 
+{# Save or unsave a job. Works as a plain form; with htmx it swaps itself for
+   partials/save_button.html. variant: "heart" (on a card; its name comes from the
+   card title, id "job-<id>-title") or "button" (on the detail page).
+   job: {id, saved} #}
+{% macro save_button(job, variant="heart") -%}
+{%- set pressed = "true" if job.saved else "false" -%}
+<form id="save-{{ variant }}-{{ job.id }}" method="post" action="{{ url_for('jobs.save', job_id=job.id) }}"
+  hx-post="{{ url_for('jobs.save', job_id=job.id) }}" hx-target="this" hx-swap="outerHTML" hx-push-url="false">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="variant" value="{{ variant }}">
+  {%- if variant == "button" %}
+  <button id="save-btn-{{ variant }}-{{ job.id }}" class="btn btn-outline w-full" type="submit" aria-pressed="{{ pressed }}">
+    {{- icon("heart", "save-icon") }}{{ "Saved" if job.saved else "Save for later" }}</button>
+  {%- else %}
+  <span id="save-{{ job.id }}-label" hidden>Save</span>
+  <button id="save-btn-{{ variant }}-{{ job.id }}" class="heart" type="submit" aria-pressed="{{ pressed }}"
+    aria-labelledby="save-{{ job.id }}-label job-{{ job.id }}-title">{{ icon("heart") }}</button>
+  {%- endif %}
+</form>
+{%- endmacro %}
+
+{# filters: JobFilters. Badge with the number of filters set in the filter sheet
+   (location, type, salary, posted), or nothing. #}
+{% macro filter_count(filters) -%}
+{%- set n = [filters.location, filters.type, filters.salary_min, filters.posted_within]|select|list|length -%}
+{%- if n %} <span class="badge tone-accent"><span class="sr-only">(</span>{{ n }}<span class="sr-only"> set)</span></span>{% endif -%}
+{%- endmacro %}
+
 {# job: JobSummary (id, slug, title, company{name, slug, verified}, location, type,
-   salary_min: Money | None, salary_max: Money | None, saved) #}
-{% macro job_card(job) -%}
+   salary_min: Money | None, salary_max: Money | None, saved).
+   can_save: show the save heart (anonymous visitors and engineers). #}
+{% macro job_card(job, can_save=True) -%}
 {%- set co = job.company -%}
 {%- set salary = job.salary_min|money_range(job.salary_max) -%}
 <article class="job-card">
@@ -12,12 +41,11 @@
     {%- if co.verified %}<span class="tag">{{ icon("shield") }}Verified</span>{% endif %}
     <span class="mono" aria-hidden="true">{{ (co.name or "?")[0]|upper }}</span>
   </div>
-  <form method="post" action="{{ url('jobs.save', job_id=job.id) }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button class="heart" type="submit" aria-pressed="{{ 'true' if job.saved else 'false' }}" aria-label="Save {{ job.title }}">{{ icon("heart") }}</button>
-  </form>
+  {%- if can_save %}
+  {{ save_button(job) }}
+  {%- endif %}
   <div class="px-0.5 pt-3">
-    <h3><a href="{{ url('jobs.detail', slug=job.slug) }}">{{ job.title }}</a></h3>
+    <h3><a id="job-{{ job.id }}-title" href="{{ url_for('jobs.detail', slug=job.slug) }}">{{ job.title }}</a></h3>
     <p class="sub">{{ co.name }}</p>
     <p class="sub">{{ job.location }}{% if job.type %} · {{ job.type }}{% endif %}</p>
     {%- if salary %}
@@ -66,14 +94,22 @@
 </article>
 {%- endmacro %}
 
-{# page: Page (page, pages, has_prev, has_next); extra keywords are kept in every link. #}
-{% macro pagination(page, endpoint) -%}
+{# One pagination link. With hx, htmx fetches the same URL and swaps it in place
+   (hx-target and hx-push-url come from an ancestor). #}
+{% macro _page_link(href, hx, rel=None) -%}
+<a href="{{ href }}"{% if hx %} hx-get="{{ href }}"{% endif %}{% if rel %} rel="{{ rel }}"{% endif %}>{{ caller() }}</a>
+{%- endmacro %}
+
+{# page: Page (page, pages, has_prev, has_next); extra keywords are kept in every
+   link. hx=True adds hx-get to each link for in-place swaps. Page 1 has no page argument. #}
+{% macro pagination(page, endpoint, hx=False) -%}
 {%- if page.pages > 1 %}
 {%- set nums = [1, page.page - 1, page.page, page.page + 1, page.pages]|select(">=", 1)|select("<=", page.pages)|unique|sort -%}
+{%- set args = kwargs -%}
 <nav class="mt-10" aria-label="Pagination">
   <div class="pager">
     {%- if page.has_prev %}
-    <a href="{{ url(endpoint, page=page.page - 1, **kwargs) }}" rel="prev">{{ icon("back") }}<span class="sr-only">Previous page</span></a>
+    {% call _page_link(url(endpoint, page=(page.page - 1 if page.page > 2 else None), **args), hx, "prev") %}{{ icon("back") }}<span class="sr-only">Previous page</span>{% endcall %}
     {%- else %}
     <span aria-disabled="true">{{ icon("back") }}<span class="sr-only">Previous page</span></span>
     {%- endif %}
@@ -83,12 +119,12 @@
     {%- if n == page.page %}
     <span aria-current="page"><span class="sr-only">Page </span>{{ n }}</span>
     {%- else %}
-    <a href="{{ url(endpoint, page=n, **kwargs) }}"><span class="sr-only">Page </span>{{ n }}</a>
+    {% call _page_link(url(endpoint, page=(n if n > 1 else None), **args), hx) %}<span class="sr-only">Page </span>{{ n }}{% endcall %}
     {%- endif %}
     {%- set ns.last = n %}
     {%- endfor %}
     {%- if page.has_next %}
-    <a href="{{ url(endpoint, page=page.page + 1, **kwargs) }}" rel="next">{{ icon("next") }}<span class="sr-only">Next page</span></a>
+    {% call _page_link(url(endpoint, page=page.page + 1, **args), hx, "next") %}{{ icon("next") }}<span class="sr-only">Next page</span>{% endcall %}
     {%- else %}
     <span aria-disabled="true">{{ icon("next") }}<span class="sr-only">Next page</span></span>
     {%- endif %}

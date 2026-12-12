@@ -27,6 +27,15 @@ def every_role(endpoint: str, status: int = 200, **params: Any) -> list[Case]:
 
 MANIFEST: list[Case] = [
     *every_role("home.index"),
+    *every_role("jobs.list"),
+    *every_role("jobs.by_discipline", slug="civil"),
+    *every_role("jobs.by_discipline", 404, slug="astrology"),
+    *every_role("jobs.by_location", slug="remote"),
+    *every_role("jobs.by_location", 404, slug="atlantis"),
+    *every_role("jobs.detail", 404, slug="no-such-role"),
+    *every_role("jobs.detail", 410, slug="site-engineer-drainage-kilele-construction"),
+    *every_role("jobs.detail", slug="electrical-design-engineer-savanna-grid"),  # last: the walk's sample
+    *every_role("jobs.save", 405, job_id="j-101"),  # POST only
     *every_role("dev.styleguide"),
     *every_role("dev.index"),
 ]

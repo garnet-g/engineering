@@ -1,0 +1,35 @@
+{# context: job: JobDetail (status expired or closed, with similar[]), current_user #}
+{% extends "layouts/public.html" %}
+{% import "components/ui.html" as ui %}
+{% import "components/cards.html" as cards %}
+
+{%- set co = job.company %}
+{%- set can_save = current_user.role in (none, "engineer") %}
+
+{% block title %}{{ job.title }} at {{ co.name }} (closed) · Engineers Co{% endblock %}
+{% block description %}This {{ job.title }} role at {{ co.name }} is closed. See similar {{ job.discipline|lower }} engineering roles.{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, follow">{% endblock %}
+
+{% block content %}
+<div class="wrap">
+  <div class="mx-auto mt-10 max-w-[640px] rounded-card border border-line bg-white p-6 text-center sm:p-8">
+    <span class="tile tile-logo mx-auto" style="{{ co.name|tile }}" aria-hidden="true">{{ (co.name or "?")[0]|upper }}</span>
+    <p class="mt-4">{{ ui.badge("Closed", "neutral") }}</p>
+    <h1 class="mt-3 text-3xl font-extrabold">This role is closed</h1>
+    <p class="mt-3 text-muted"><b class="text-ink">{{ job.title }}</b> at {{ co.name }} in {{ job.location }} is no longer taking applications{% if job.expires_at %}. It closed on {{ job.expires_at|date }}{% endif %}.</p>
+    <div class="mt-6 flex flex-wrap justify-center gap-3">
+      {{ ui.button("See " ~ job.discipline|lower ~ " roles", href=url_for("jobs.by_discipline", slug=job.discipline|lower)) }}
+      {{ ui.button("All jobs", href=url_for("jobs.list"), variant="outline") }}
+    </div>
+  </div>
+
+  {%- if job.similar %}
+  <section class="sec pb-6" aria-labelledby="similar-title">
+    <div class="sec-h"><h2 id="similar-title">Similar roles</h2></div>
+    <ul class="job-grid" role="list">
+      {%- for item in job.similar %}<li>{{ cards.job_card(item, can_save=can_save) }}</li>{% endfor %}
+    </ul>
+  </section>
+  {%- endif %}
+</div>
+{% endblock %}

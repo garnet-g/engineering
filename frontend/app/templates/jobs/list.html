@@ -1,0 +1,109 @@
+{# context: page: Page[JobSummary], filters: JobFilters, heading: str, landing: {kind: "discipline" | "location", slug: str} | None, canonical: str | None, current_user #}
+{% extends "layouts/public.html" %}
+{% import "components/ui.html" as ui %}
+{% from "components/cards.html" import filter_count %}
+
+{% set INTROS = {
+  "civil": "Structural, roads, water, geotechnical and site roles with consultants and contractors.",
+  "electrical": "Power systems, solar, protection, commissioning and design roles.",
+  "mechanical": "Maintenance, HVAC, marine, rail and plant roles.",
+  "software": "Backend, embedded, data and GIS roles, many of them remote.",
+} %}
+
+{% block title %}{{ heading }}{% if filters.q %} matching “{{ filters.q }}”{% endif %}{% if page.page > 1 %}, page {{ page.page }}{% endif %} · Engineers Co{% endblock %}
+{% block description %}{{ heading }}: {{ page.total }} open role{{ "" if page.total == 1 else "s" }} from employers in Kenya. Filter by discipline, location, job type and salary.{% endblock %}
+{% block robots %}{% if not canonical %}<meta name="robots" content="noindex, follow">{% endif %}{% endblock %}
+{% block canonical %}{% if canonical %}<link rel="canonical" href="{{ canonical }}">{% endif %}{% endblock %}
+
+{% block content %}
+<div class="wrap pb-6">
+  <form id="job-filters" class="pt-6" method="get" action="{{ url_for('jobs.list') }}" role="search" aria-label="Search and filter jobs"
+    hx-get="{{ url_for('jobs.list') }}" hx-target="#job-results" hx-push-url="true" hx-indicator="#job-results" hx-sync="this:replace"
+    data-autosubmit x-data="{ open: false }" @keydown.escape="if (open) { open = false; $refs.toggle.focus() }">
+    <div class="filter-search">
+      <label for="filter-q" class="sr-only">Search roles</label>
+      {{ ui.icon("search", "text-muted") }}
+      <input id="filter-q" type="search" name="q" value="{{ filters.q }}" maxlength="100" autocomplete="off"
+        placeholder="Role, skill or employer, e.g. Civil 3D">
+      <button class="btn btn-primary btn-sm rounded-full" type="submit">Search</button>
+    </div>
+
+    <div class="filter-bar">
+      <button type="button" class="chip md:hidden" x-cloak x-ref="toggle" aria-controls="filter-panel" :aria-expanded="open.toString()"
+        @click="open = true; $nextTick(() => $refs.sheetTitle.focus({ preventScroll: true }))">
+        {{- ui.icon("list") }}Filters<span id="filter-count">{{ filter_count(filters) }}</span></button>
+      <div class="flex shrink-0 gap-2.5" role="radiogroup" aria-label="Discipline">
+        <label class="chip"><input class="sr-only" type="radio" name="discipline" value=""{% if not filters.discipline %} checked{% endif %}>All disciplines</label>
+        {%- for key, label in filters.DISCIPLINES.items() %}
+        <label class="chip"><input class="sr-only" type="radio" name="discipline" value="{{ key }}"{% if filters.discipline == key %} checked{% endif %}>{{ label }}</label>
+        {%- endfor %}
+      </div>
+
+      <div id="filter-panel" class="filter-panel" :class="open ? 'is-open' : 'max-md:hidden'">
+        <div class="flex items-center justify-between md:hidden" x-show="open" x-cloak>
+          <h2 class="text-xl font-bold" tabindex="-1" x-ref="sheetTitle">Filters</h2>
+          <button type="button" class="icon-btn" aria-label="Close filters" @click="open = false; $refs.toggle.focus()">{{ ui.icon("x") }}</button>
+        </div>
+        <label class="filter-field"><span class="filter-label">Location</span>
+          <select name="location">
+            <option value="">Any location</option>
+            {%- for key, label in filters.LOCATIONS.items() %}
+            <option value="{{ key }}"{% if filters.location == key %} selected{% endif %}>{{ label }}</option>
+            {%- endfor %}
+          </select></label>
+        <label class="filter-field"><span class="filter-label">Job type</span>
+          <select name="type">
+            <option value="">Any job type</option>
+            {%- for key, label in filters.JOB_TYPES.items() %}
+            <option value="{{ key }}"{% if filters.type == key %} selected{% endif %}>{{ label }}</option>
+            {%- endfor %}
+          </select></label>
+        <label class="filter-field"><span class="filter-label">Salary</span>
+          <select name="salary_min">
+            <option value="">Any salary</option>
+            {%- for amount in filters.SALARY_STEPS %}
+            <option value="{{ amount }}"{% if filters.salary_min == amount %} selected{% endif %}>KES {{ amount // 1000 }}k+ a month</option>
+            {%- endfor %}
+            {%- if filters.salary_min and filters.salary_min not in filters.SALARY_STEPS %}
+            <option value="{{ filters.salary_min }}" selected>KES {{ "{:,}".format(filters.salary_min) }}+ a month</option>
+            {%- endif %}
+          </select></label>
+        <label class="filter-field"><span class="filter-label">Posted</span>
+          <select name="posted_within">
+            <option value="">Posted any time</option>
+            {%- for days, label in filters.POSTED_WITHIN.items() %}
+            <option value="{{ days }}"{% if filters.posted_within == days %} selected{% endif %}>{{ label }}</option>
+            {%- endfor %}
+          </select></label>
+        <label class="filter-field md:ml-auto"><span class="filter-label">Sort by</span>
+          <select name="sort">
+            {%- for key, label in filters.SORTS.items() %}
+            <option value="{{ key }}"{% if filters.sort == key %} selected{% endif %}>{{ label }}</option>
+            {%- endfor %}
+          </select></label>
+        {%- if filters.remote %}<input type="hidden" name="remote" value="1">{% endif %}
+        <div class="grid gap-2 pt-2 md:hidden" x-show="open" x-cloak>
+          <button type="submit" class="btn btn-primary w-full" @click="open = false">Show results</button>
+          <a class="btn btn-ghost w-full" href="{{ url_for('jobs.list') }}">Clear all filters</a>
+        </div>
+      </div>
+    </div>
+    <div class="sheet-backdrop md:hidden" x-show="open" x-cloak @click="open = false" aria-hidden="true"></div>
+  </form>
+
+  <div class="list-h">
+    <h1 id="results-title" tabindex="-1">{{ heading }}</h1>
+    <p id="results-count" role="status" aria-live="polite">{{ page.total }} role{{ "" if page.total == 1 else "s" }}{% if page.pages > 1 %} · page {{ page.page }} of {{ page.pages }}{% endif %}</p>
+  </div>
+  {%- if landing and landing.kind == "discipline" and INTROS.get(landing.slug) %}
+  <p class="-mt-3 mb-6 max-w-[60ch] text-muted">{{ INTROS[landing.slug] }}</p>
+  {%- elif landing and landing.kind == "location" %}
+  <p class="-mt-3 mb-6 max-w-[60ch] text-muted">{% if landing.slug == "remote" %}Roles you can do from anywhere, with employers in Kenya.{% else %}Open roles with employers in and around {{ filters.LOCATIONS[landing.slug] }}.{% endif %}</p>
+  {%- endif %}
+
+  <div id="job-results" class="results" hx-target="#job-results" hx-push-url="true" hx-indicator="#job-results"
+    data-focus-after-swap="#results-title">
+    {% include "partials/job_results.html" %}
+  </div>
+</div>
+{% endblock %}

@@ -28,7 +28,8 @@
 @layer components {
   /* Page frame ---------------------------------------------------------- */
   .wrap { @apply mx-auto w-full max-w-[1240px] px-4 sm:px-6; }
-  .page-fade { animation: page-in .3s ease both; }
+  /* backwards, not both: a finished fade must not leave a stacking context that traps fixed overlays. */
+  .page-fade { animation: page-in .3s ease backwards; }
   @keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
   .icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -107,6 +108,99 @@
 
   .row-card { @apply relative flex items-center gap-3.5 rounded-card border border-line bg-white p-4 hover:border-ink; }
   .row-card h3 a::after { content: ""; position: absolute; inset: 0; border-radius: 20px; }
+  .job-grid { @apply grid grid-cols-1 gap-x-[22px] gap-y-[26px] sm:grid-cols-2 lg:grid-cols-4; }
+
+  /* Home (Demo A) ------------------------------------------------------ */
+  .hero { @apply pb-6 pt-8 md:pb-10 md:pt-16; }
+  .hero h1 { @apply max-w-[18ch] font-extrabold; font-size: clamp(34px, 5.5vw, 60px); line-height: 1.05; }
+  .hero .lead { @apply mb-8 mt-4 max-w-[46ch] text-lg text-muted md:text-[19px]; }
+  .search-pill { @apply grid max-w-[920px] grid-cols-1 rounded-3xl border border-line bg-white p-1.5 shadow-card md:grid-cols-[1.4fr_1fr_1fr_auto] md:rounded-full md:p-2; }
+  .search-pill .field { @apply block min-w-0 cursor-text rounded-2xl px-[18px] py-3 hover:bg-sand md:rounded-full md:px-6 md:py-2.5; }
+  .search-pill .field + .field { @apply rounded-none border-t border-line md:border-l md:border-t-0; }
+  .search-pill .field:focus-within { outline: 3px solid theme('colors.teal.DEFAULT'); outline-offset: -3px; }
+  .search-pill .field > span { @apply block text-xs font-semibold tracking-[.02em]; }
+  .search-pill input, .search-pill select { @apply w-full min-w-0 cursor-pointer border-0 bg-transparent p-0 text-[15px] text-ink outline-none placeholder:text-muted; min-height: 24px; }
+  .search-pill input { cursor: text; }
+  .search-pill .btn { @apply mt-1.5 rounded-2xl py-3.5 md:mt-0 md:rounded-full md:px-7; }
+  .cats { @apply flex gap-6 overflow-x-auto border-b border-line pt-5 md:gap-[34px]; scrollbar-width: none; }
+  .cat { @apply flex shrink-0 flex-col items-center gap-2 whitespace-nowrap border-b-2 border-transparent pb-3 text-[13px] font-medium text-muted hover:border-ink hover:text-ink; }
+  .cat .icon { width: 26px; height: 26px; }
+  .sec { @apply pt-11; }
+  .sec-h { @apply mb-5 flex items-end justify-between gap-4; }
+  .sec-h h2 { @apply text-2xl font-bold md:text-[30px]; }
+  .sec-h a { @apply inline-flex shrink-0 items-center text-sm font-semibold underline underline-offset-4; min-height: 44px; }
+  .places { @apply grid gap-4; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .place { @apply block rounded-card border border-line bg-white p-5 hover:-translate-y-0.5 hover:border-ink; transition: border-color .15s, transform .2s; }
+  .place b { @apply block font-heading text-xl; }
+  .place span { @apply text-sm text-muted; }
+  .hiring { @apply grid gap-3.5 md:grid-cols-2 lg:grid-cols-3; }
+  .disc { @apply grid grid-cols-1 gap-x-7 gap-y-8 sm:grid-cols-2 lg:grid-cols-4; }
+  .disc h3 { @apply mb-1 flex items-baseline justify-between gap-2 border-b border-line pb-2.5 text-lg font-bold; }
+  .disc h3 a:hover { @apply text-accent-dark underline; }
+  .disc h3 span { @apply font-body text-sm font-normal text-muted; letter-spacing: 0; }
+  .disc li a { @apply flex items-center text-[15px] text-[#4a443b] hover:text-accent-dark hover:underline; min-height: 40px; }
+  .strip { @apply my-14 flex flex-col items-start justify-between gap-4 rounded-card bg-sand px-7 py-5 font-medium md:flex-row md:items-center; }
+
+  /* Job list: search, filters, results ------------------------------- */
+  .filter-search { @apply flex max-w-[640px] items-center gap-2 rounded-full border border-line bg-white py-1.5 pl-4 pr-1.5 shadow-card; }
+  .filter-search:focus-within { outline: 3px solid theme('colors.teal.DEFAULT'); outline-offset: 2px; }
+  .filter-search input { @apply min-w-0 flex-1 border-0 bg-transparent text-base outline-none placeholder:text-muted; min-height: 44px; }
+  .filter-bar { @apply -mx-4 flex items-center gap-2.5 overflow-x-auto px-4 py-4 sm:-mx-6 sm:px-6 md:mx-0 md:flex-wrap md:overflow-visible md:px-0; scrollbar-width: none; }
+  .chip:has(input:checked) { @apply border-ink bg-ink text-white; }
+  .chip:has(input:focus-visible) { outline: 3px solid theme('colors.teal.DEFAULT'); outline-offset: 2px; }
+  /* relative: keeps the visually hidden inputs inside the scrolling bar, so they
+     cannot widen the page. */
+  label.chip, .filter-field { @apply relative; }
+  label.chip { @apply cursor-pointer; }
+  .filter-panel { @apply flex items-center gap-2.5 md:basis-full md:flex-wrap; }
+  .filter-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .filter-field select { @apply cursor-pointer appearance-none rounded-full border border-line bg-white py-0 pl-4 pr-9 text-sm font-medium text-ink hover:border-ink; min-height: 44px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1a16' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 12px center; background-size: 14px; }
+  .sheet-backdrop { @apply fixed inset-0 z-40; background: rgba(29, 26, 22, .45); }
+  @media (max-width: 719px) {
+    .filter-panel.is-open { @apply fixed inset-x-0 bottom-0 z-50 grid gap-3.5 overflow-y-auto bg-white px-4 pt-4 shadow-card; max-height: 85vh; border-radius: 24px 24px 0 0;
+      padding-bottom: calc(20px + env(safe-area-inset-bottom)); animation: page-in .2s ease both; }
+    .filter-panel.is-open .filter-label { @apply static mb-1.5 block h-auto w-auto overflow-visible text-sm font-semibold; clip: auto; }
+    .filter-panel.is-open .filter-field select { @apply w-full rounded-btn text-base; min-height: 48px; }
+  }
+  .list-h { @apply flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pb-5 pt-1; }
+  .list-h h1 { @apply text-[26px] font-bold md:text-[30px]; scroll-margin-top: 96px; }
+  .list-h p { @apply text-sm text-muted; }
+  .results { transition: opacity .2s; }
+  .results.htmx-request { opacity: .55; }
+
+  /* Job detail ---------------------------------------------------------- */
+  .back-link { @apply my-3 inline-flex items-center gap-1.5 rounded-btn text-sm font-semibold hover:underline md:my-5; min-height: 44px; }
+  .banner { @apply tile relative rounded-[20px] md:rounded-[28px]; height: 170px;
+    background:
+      repeating-linear-gradient(0deg, rgba(255,255,255,.14) 0 1px, transparent 1px 28px),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.14) 0 1px, transparent 1px 28px),
+      linear-gradient(135deg, var(--c1, #0f5b5c), var(--c2, #3fa796)); }
+  .banner .mono { position: absolute; left: 24px; bottom: 6px; font-size: 110px; }
+  .d-grid { @apply mt-6 grid grid-cols-1 gap-8 pb-4 md:mt-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-16; }
+  .d-main { @apply min-w-0; }
+  .d-main h1 { @apply text-[30px] font-extrabold leading-[1.08] md:text-[40px]; }
+  .d-sub { @apply mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[15px] text-muted; }
+  .d-sub > span { @apply inline-flex items-center gap-1.5; }
+  .d-sub .icon { width: 17px; height: 17px; }
+  .facts { @apply mb-1.5 flex flex-wrap gap-3 border-b border-line py-5; }
+  .fact { @apply rounded-[14px] bg-sand px-[18px] py-3 text-[13px] text-muted; }
+  .fact dd { @apply text-base font-semibold text-ink; }
+  .d-main h2 { @apply mb-2.5 mt-8 text-[22px] font-bold; }
+  .d-main p, .d-main li { color: #3d372f; }
+  .prose-job p + p { @apply mt-3; }
+  .ticks { @apply grid list-disc gap-1.5 pl-5; }
+  .apply-card { @apply self-start rounded-3xl border border-line bg-white p-6 shadow-card lg:sticky lg:top-[88px]; }
+  .apply-card .price { @apply font-heading text-[28px] font-extrabold leading-tight; }
+  .apply-card .price span { @apply font-body text-[15px] font-medium text-muted; }
+  .apply-card .note { @apply mt-4 flex gap-2 text-[13px] text-muted; }
+  .apply-card .note .icon { width: 16px; height: 16px; margin-top: 2px; }
+  .btn[aria-pressed="true"] .save-icon { fill: theme('colors.accent.DEFAULT'); stroke: theme('colors.accent.DEFAULT'); }
+  @screen md {
+    .banner { height: 260px; }
+    .banner .mono { left: 36px; bottom: 10px; font-size: 160px; }
+  }
 
   /* Surfaces ----------------------------------------------------------- */
   .card { @apply rounded-card border border-line bg-white; }
