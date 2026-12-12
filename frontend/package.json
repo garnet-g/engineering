@@ -1,0 +1,17 @@
+{
+  "name": "engers-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -i app/static/src/app.css -o app/static/css/app.css --minify",
+    "dev:css": "tailwindcss -i app/static/src/app.css -o app/static/css/app.css --watch",
+    "vendor": "node scripts/vendor.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "5.3.2",
+    "@fontsource-variable/dm-sans": "5.3.1",
+    "alpinejs": "3.17.6",
+    "htmx.org": "2.0.11",
+    "tailwindcss": "3.4.19"
+  }
+}

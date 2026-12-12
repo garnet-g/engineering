@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engineers Co | Demo B (Dense)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0c0e; --panel:#111316; --raise:#17191d; --line:#22252a; --line2:#2d3036;
+  --txt:#e8e9eb; --dim:#9a9ea6; --faint:#6a6e76; --accent:#ff6a2b; --accent-soft:rgba(255,106,43,.14);
+  --ok:#4ade80; --mono:'Geist Mono',ui-monospace,monospace;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font-family:'Geist',sans-serif;background:var(--bg);color:var(--txt);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+a{color:inherit;text-decoration:none}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.view{display:none}.view.on{display:block}
+.mono{font-family:var(--mono)}
+.kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line2);border-radius:5px;padding:1px 6px;color:var(--dim);background:var(--raise)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:34px;padding:0 14px;border-radius:8px;font-weight:500;border:1px solid var(--line2);background:var(--raise);transition:background .15s,border-color .15s}
+.btn:hover{background:#1e2126;border-color:#3a3e46}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#140700;font-weight:600}
+.btn.pri:hover{background:#ff7d45}
+.btn.lg{height:42px;padding:0 20px;font-size:15px;border-radius:10px}
+.logo{display:flex;align-items:center;gap:9px;font-weight:600;letter-spacing:-.01em}
+.logo svg{width:22px;height:22px}
+
+/* ---------- landing ---------- */
+#land{min-height:100%;background:var(--bg)}
+.ln{display:flex;align-items:center;justify-content:space-between;max-width:1120px;margin:0 auto;padding:18px 24px}
+.ln nav{display:flex;gap:26px;color:var(--dim)}
+.ln nav a:hover{color:var(--txt)}
+.ln .act{display:flex;gap:10px;align-items:center}
+.hero{max-width:860px;margin:0 auto;padding:78px 24px 40px;text-align:center}
+.pill{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line2);border-radius:999px;padding:4px 12px 4px 6px;color:var(--dim);font-size:13px;background:rgba(17,19,22,.7)}
+.pill b{background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:1px 8px;font-weight:600;font-size:12px}
+.hero h1{font-size:clamp(40px,7vw,76px);line-height:1;letter-spacing:-.045em;font-weight:600;margin:0 0 18px;color:var(--txt)}
+.hero p{font-size:18px;color:var(--dim);max-width:52ch;margin:0 auto 30px}
+.cmd{display:flex;align-items:center;gap:12px;max-width:620px;margin:0 auto;background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:8px 8px 8px 16px;box-shadow:0 0 0 4px rgba(255,255,255,.02),0 20px 60px rgba(0,0,0,.5);text-align:left}
+.cmd svg{color:var(--faint)}
+.cmd input{flex:1;background:none;border:0;outline:0;font:inherit;font-size:15px;color:var(--txt);min-width:0}
+.cmd input::placeholder{color:var(--faint)}
+.tags{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+.tag{border:1px solid var(--line);border-radius:7px;padding:3px 10px;color:var(--dim);font-size:13px;background:rgba(17,19,22,.6)}
+.tag:hover{border-color:var(--line2);color:var(--txt)}
+.frame{max-width:1060px;margin:44px auto 0;padding:0 24px 90px}
+.frame .win{border:1px solid var(--line2);border-radius:14px;background:var(--panel);overflow:hidden;box-shadow:0 40px 100px rgba(0,0,0,.6);-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+.win .top{display:flex;gap:7px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.win .top i{width:10px;height:10px;border-radius:50%;background:var(--line2)}
+.proof{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;max-width:1060px;margin:0 auto 90px}
+.proof div{background:var(--bg);padding:24px}
+.proof b{display:block;font-family:var(--mono);font-size:26px;font-weight:500}
+.proof span{color:var(--dim)}
+.wrapp{padding:0 24px}
+.idx{display:grid;grid-template-columns:repeat(3,1fr);gap:40px;max-width:1060px;margin:0 auto 60px}
+.idx h4{font-size:12px;font-weight:500;color:var(--faint);text-transform:uppercase;letter-spacing:.06em;padding-bottom:10px;border-bottom:1px solid var(--line2)}
+.ixr{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.ixr:hover b{color:var(--accent)}
+.ixr b{font-weight:500}
+.ixr small{color:var(--faint);margin-left:4px}
+.ixr .n{margin-left:auto;font-family:var(--mono);font-size:12.5px;color:var(--dim)}
+.lfoot{display:flex;justify-content:space-between;align-items:center;max-width:1060px;margin:0 auto;padding:22px 24px 80px;color:var(--dim);border-top:1px solid var(--line)}
+@media (max-width:760px){.idx{grid-template-columns:1fr;gap:28px}}
+
+/* ---------- app ---------- */
+#app{height:100vh;display:none}
+#app.on{display:grid;grid-template-columns:232px minmax(0,1fr) 460px}
+aside.side{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:12px 10px;gap:2px;min-height:0;overflow:auto}
+.side .logo{padding:6px 8px 14px;cursor:pointer}
+.side .find{display:flex;align-items:center;gap:8px;border:1px solid var(--line2);border-radius:8px;padding:6px 10px;color:var(--faint);margin-bottom:12px;background:var(--bg)}
+.side .find .kbd{margin-left:auto}
+.nv{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:7px;color:var(--dim);font-weight:500;width:100%;text-align:left}
+.nv:hover{background:var(--raise);color:var(--txt)}
+.nv.on{background:var(--raise);color:var(--txt)}
+.nv .n{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--faint)}
+.side h6{font-size:12px;font-weight:500;color:var(--faint);padding:16px 10px 6px}
+.dot{width:8px;height:8px;border-radius:2px;flex:none}
+.me{margin-top:auto;display:flex;gap:10px;align-items:center;padding:10px;border-top:1px solid var(--line);margin:auto -10px -12px;padding:12px 18px}
+.me .av{width:26px;height:26px;border-radius:50%;background:var(--accent);color:#140700;display:grid;place-items:center;font-weight:700;font-size:11px}
+.me small{display:block;color:var(--faint);font-size:12px;line-height:1.2}
+
+.mainc{display:flex;flex-direction:column;min-width:0;min-height:0;border-right:1px solid var(--line)}
+.hd{display:flex;align-items:center;gap:12px;padding:0 20px;height:48px;border-bottom:1px solid var(--line);flex:none}
+.hd h1{font-size:14px;font-weight:600}
+.hd .c{color:var(--faint);font-family:var(--mono);font-size:12px}
+.hd .sp{margin-left:auto}
+.fbar{display:flex;gap:8px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line);overflow-x:auto;flex:none;scrollbar-width:none}
+.f{display:inline-flex;gap:6px;align-items:center;height:28px;padding:0 10px;border-radius:7px;border:1px dashed var(--line2);color:var(--dim);white-space:nowrap;font-size:13px}
+.f:hover{border-color:#3d4148;color:var(--txt)}
+.f.on{border-style:solid;background:var(--raise);color:var(--txt)}
+.f.on b{color:var(--accent);font-weight:500}
+.list{overflow:auto;flex:1;min-height:0}
+.grp{display:flex;gap:8px;align-items:center;padding:8px 20px;background:var(--panel);border-bottom:1px solid var(--line);color:var(--dim);font-weight:500;position:sticky;top:0;z-index:2}
+.grp .c{font-family:var(--mono);color:var(--faint);font-size:12px}
+.row{display:grid;grid-template-columns:28px minmax(0,1fr) auto 110px 64px;gap:14px;align-items:center;padding:0 20px;height:46px;border-bottom:1px solid var(--line);cursor:pointer;position:relative}
+.row:hover{background:#13151a}
+.row.sel{background:var(--accent-soft)}
+.row.sel:before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--accent)}
+.co-av{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;font-weight:700;font-size:12px;color:#fff;background:var(--c)}
+.r-t{display:flex;gap:10px;align-items:baseline;min-width:0}
+.r-t b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r-t span{color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r-m{display:flex;gap:6px;align-items:center}
+.lbl{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:999px;padding:0 9px;height:22px;font-size:12px;color:var(--dim);white-space:nowrap}
+.lbl i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+.sal{font-family:var(--mono);font-size:12.5px;text-align:right;color:var(--txt)}
+.age{font-family:var(--mono);font-size:12px;color:var(--faint);text-align:right}
+.sv{color:var(--faint)}
+.sv.on{color:var(--accent)}
+.foot{display:flex;gap:16px;align-items:center;padding:8px 20px;border-top:1px solid var(--line);color:var(--faint);font-size:12px;flex:none}
+.foot span{display:flex;gap:6px;align-items:center}
+
+/* detail panel */
+.det{background:var(--bg);overflow:auto;min-height:0}
+.det .hd{position:sticky;top:0;background:var(--bg);z-index:2}
+.dbody{padding:22px 24px 40px}
+.dbody h2{font-size:22px;letter-spacing:-.02em;line-height:1.2;font-weight:600}
+.dco{display:flex;gap:8px;align-items:center;color:var(--dim);margin-top:6px}
+.vr{display:inline-flex;gap:5px;align-items:center;color:var(--ok);font-size:12.5px}
+.vr svg{width:14px;height:14px}
+.props{margin:22px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.prop{display:grid;grid-template-columns:120px 1fr;padding:9px 14px;border-bottom:1px solid var(--line);align-items:center}
+.prop:last-child{border:0}
+.prop span{color:var(--faint)}
+.prop .mono{font-size:13px}
+.dbody h3{font-size:12px;font-weight:500;color:var(--faint);margin:26px 0 8px;text-transform:uppercase;letter-spacing:.06em}
+.dbody p,.dbody li{color:#c3c6cc}
+.dbody ul{padding-left:18px;display:grid;gap:4px}
+.sk{display:flex;gap:6px;flex-wrap:wrap}
+.sk span{border:1px solid var(--line2);border-radius:6px;padding:2px 9px;font-size:13px;color:var(--dim);font-family:var(--mono)}
+.acts{display:flex;gap:8px;margin-top:6px}
+.acts .btn.pri{flex:1;height:38px}
+.warn{display:flex;gap:10px;margin-top:22px;border:1px solid var(--line);border-radius:10px;padding:12px 14px;color:var(--dim);font-size:13px;background:var(--panel)}
+.warn svg{color:var(--accent);margin-top:2px}
+.back{display:none}
+
+@media (max-width:1180px){#app.on{grid-template-columns:200px minmax(0,1fr)} .det{display:none;position:fixed;inset:0;z-index:20}.det.show{display:block}.back{display:inline-flex}}
+@media (max-width:760px){
+  #app.on{grid-template-columns:1fr;height:auto;min-height:100vh}
+  #app{height:auto}
+  aside.side{display:none}
+  .mainc{height:100vh}
+  .row{grid-template-columns:28px minmax(0,1fr) auto;height:auto;padding:12px 16px;gap:12px}
+  .row .r-t{flex-direction:column;gap:0}
+  .row .r-m,.row .age{display:none}
+  .row .sal{font-size:12px}
+  .foot{display:none}
+  .ln nav{display:none}
+  .proof{grid-template-columns:1fr}
+  .prop{grid-template-columns:100px 1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- LANDING -->
+<div id="land" class="view on">
+  <div class="ln">
+    <div class="logo"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#ff6a2b"/><path d="M11 9v14M11 9h12M11 16h8M11 23h12" stroke="#140700" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>Engineers Co</div>
+    <nav><a href="#" onclick="enter();return false">Jobs</a><a href="#">Employers</a><a href="#">Pricing</a><a href="#">Verification</a></nav>
+    <div class="act"><button class="btn" style="border-color:transparent;background:none">Log in</button><button class="btn pri" onclick="enter()">Sign up</button></div>
+  </div>
+  <div class="hero">
+    <h1>Engineering jobs in Kenya and across Africa.</h1>
+    <p>Civil, electrical, mechanical and software roles, with the salary shown on every listing.</p>
+    <div class="cmd">
+      <svg class="i"><use href="#i-search"/></svg>
+      <input id="q" placeholder="Search roles, e.g. structural, SCADA, Python" onkeydown="if(event.key==='Enter')enter()">
+      <span class="kbd">/</span>
+      <button class="btn pri" onclick="enter()">Search jobs</button>
+    </div>
+    <div class="tags"><span class="tag">Civil · Nairobi</span><span class="tag">Electrical</span><span class="tag">Remote software</span><span class="tag">Graduate</span><span class="tag">KES 200k+</span></div>
+  </div>
+  <div class="frame"><div class="win"><div class="top"><i></i><i></i><i></i></div><div id="preview"></div></div></div>
+  <div class="idx wrapp">
+    <div class="col"><h4>Disciplines</h4><div id="ix-disc"></div></div>
+    <div class="col"><h4>Locations</h4><div id="ix-loc"></div></div>
+    <div class="col"><h4>Hiring now</h4><div id="ix-co"></div></div>
+  </div>
+  <div class="lfoot"><span>Hiring engineers?</span><button class="btn" onclick="enter()">Post a job</button></div>
+</div>
+
+<!-- APP -->
+<div id="app" class="view">
+  <aside class="side">
+    <div class="logo" onclick="leave()"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#ff6a2b"/><path d="M11 9v14M11 9h12M11 16h8M11 23h12" stroke="#140700" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>Engineers Co</div>
+    <div class="find"><svg class="i"><use href="#i-search"/></svg>Search<span class="kbd">⌘K</span></div>
+    <button class="nv on"><svg class="i"><use href="#i-brief"/></svg>Jobs<span class="n">1,240</span></button>
+    <button class="nv"><svg class="i"><use href="#i-bm"/></svg>Saved<span class="n" id="savedN">2</span></button>
+    <button class="nv"><svg class="i"><use href="#i-send"/></svg>Applications<span class="n">5</span></button>
+    <button class="nv"><svg class="i"><use href="#i-msg"/></svg>Messages<span class="n">3</span></button>
+    <button class="nv"><svg class="i"><use href="#i-bell"/></svg>Alerts</button>
+    <h6>Saved searches</h6>
+    <button class="nv"><i class="dot" style="background:#ff6a2b"></i>Civil · Nairobi</button>
+    <button class="nv"><i class="dot" style="background:#7b79d8"></i>Remote software</button>
+    <button class="nv"><i class="dot" style="background:#3fa796"></i>Electrical · KES 200k+</button>
+    <div class="me"><span class="av">WK</span><div>Wanjiru K.<small>Profile 82% complete</small></div></div>
+  </aside>
+
+  <section class="mainc">
+    <div class="hd"><h1>Jobs</h1><span class="c" id="cnt"></span><span class="sp"></span><button class="btn">Create alert</button></div>
+    <div class="fbar">
+      <span class="f on">Discipline <b>Civil</b></span><span class="f on">Location <b>Nairobi</b></span>
+      <span class="f">+ Type</span><span class="f">+ Salary</span><span class="f">+ Remote</span><span class="f">+ Registration</span>
+    </div>
+    <div class="list" id="list"></div>
+    <div class="foot"><span><span class="kbd">J</span><span class="kbd">K</span> navigate</span><span><span class="kbd">S</span> save</span><span><span class="kbd">↵</span> apply</span><span style="margin-left:auto">Salaries in KES per month</span></div>
+  </section>
+
+  <section class="det" id="det"></section>
+</div>
+
+<svg width="0" height="0" style="position:absolute">
+ <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+ <symbol id="i-brief" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></symbol>
+ <symbol id="i-bm" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/></symbol>
+ <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></symbol>
+ <symbol id="i-msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></symbol>
+ <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
+ <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></symbol>
+ <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+ <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 22V4M4 4h13l-2 4 2 4H4"/></symbol>
+</svg>
+
+<script>
+const D={Civil:'#ff6a2b',Electrical:'#3fa796',Software:'#7b79d8',Mechanical:'#d4577c'};
+const JOBS=[
+ {id:1,t:'Senior Structural Engineer',co:'Mara Structures',loc:'Nairobi',type:'Full-time',min:280,max:380,age:'2d',g:'New this week',c:'#c2410c',disc:'Civil',ver:1,app:14,skills:['Revit','ETABS','Eurocode','Site supervision'],reg:'EBK required',saved:1},
+ {id:2,t:'Electrical Design Engineer',co:'Savanna Grid',loc:'Nairobi · Hybrid',type:'Full-time',min:220,max:300,age:'4h',g:'Today',c:'#0f766e',disc:'Electrical',ver:1,app:6,skills:['AutoCAD','ETAP','MV/LV','SCADA'],reg:'ERB preferred'},
+ {id:3,t:'Graduate Mechanical Engineer',co:'Pwani Marine',loc:'Mombasa',type:'Graduate',min:70,max:90,age:'6h',g:'Today',c:'#166534',disc:'Mechanical',ver:1,app:48,skills:['AutoCAD','Maintenance'],reg:'Degree'},
+ {id:4,t:'Backend Engineer, Python',co:'Nyota Labs',loc:'Remote · Africa',type:'Contract',min:250,max:350,age:'3d',g:'New this week',c:'#4338ca',disc:'Software',ver:1,app:31,skills:['Python','Flask','PostgreSQL','Docker'],reg:'None'},
+ {id:5,t:'Solar PV Project Engineer',co:'Jua Energy',loc:'Nakuru · Site',type:'Full-time',min:180,max:250,age:'4d',g:'New this week',c:'#a16207',disc:'Electrical',ver:1,app:17,skills:['PVsyst','Grid tie','Commissioning'],reg:'ERB preferred',saved:1},
+ {id:6,t:'Site Engineer, Roads',co:'Kilele Construction',loc:'Mombasa',type:'Full-time',min:150,max:210,age:'5d',g:'New this week',c:'#92400e',disc:'Civil',ver:1,app:22,skills:['Civil 3D','Setting out','BoQ'],reg:'EBK required'},
+ {id:7,t:'Mechanical Maintenance Engineer',co:'Tembo Rail',loc:'Nairobi',type:'Full-time',min:190,max:260,age:'8d',g:'Earlier',c:'#9f1239',disc:'Mechanical',ver:1,app:9,skills:['SolidWorks','Reliability','HSE'],reg:'IEK preferred'},
+ {id:8,t:'Water Treatment Process Engineer',co:'Maji Works',loc:'Kisumu',type:'Full-time',min:170,max:240,age:'9d',g:'Earlier',c:'#0369a1',disc:'Civil',ver:0,app:4,skills:['Process design','EPANET'],reg:'EBK required'}
+];
+const ORDER=['Today','New this week','Earlier'];
+JOBS.sort((a,b)=>ORDER.indexOf(a.g)-ORDER.indexOf(b.g));
+const ic=n=>`<svg class="i"><use href="#${n}"/></svg>`;
+let sel=1;
+const rowH=j=>`<div class="row ${j.id===sel?'sel':''}" data-id="${j.id}" onclick="pick(${j.id},true)">
+  <span class="co-av" style="--c:${j.c}">${j.co[0]}</span>
+  <div class="r-t"><b>${j.t}</b><span>${j.co} · ${j.loc}</span></div>
+  <div class="r-m"><span class="lbl"><i style="--c:${D[j.disc]}"></i>${j.disc}</span><span class="lbl">${j.type}</span></div>
+  <span class="sal">${j.min}k–${j.max}k</span>
+  <span class="age">${j.age}</span></div>`;
+function render(){
+  let h='',last='';
+  JOBS.forEach(j=>{ if(j.g!==last){last=j.g;h+=`<div class="grp">${j.g}<span class="c">${JOBS.filter(x=>x.g===j.g).length}</span></div>`} h+=rowH(j)});
+  document.getElementById('list').innerHTML=h;
+  document.getElementById('cnt').textContent=JOBS.length+' results';
+}
+function detail(j){
+ document.getElementById('det').innerHTML=`
+ <div class="hd"><button class="btn back" onclick="closeDet()">${ic('i-back')}Back</button><span class="c">ENG-${1000+j.id}</span><span class="sp"></span><span class="kbd">Esc</span></div>
+ <div class="dbody">
+  <h2>${j.t}</h2>
+  <div class="dco"><span class="co-av" style="--c:${j.c}">${j.co[0]}</span>${j.co}${j.ver?`<span class="vr">${ic('i-shield')}Verified</span>`:`<span style="color:var(--faint)">Verification pending</span>`}</div>
+  <div class="props">
+   <div class="prop"><span>Salary</span><span class="mono">KES ${j.min},000 – ${j.max},000 / mo</span></div>
+   <div class="prop"><span>Discipline</span><span class="lbl"><i style="--c:${D[j.disc]}"></i>${j.disc}</span></div>
+   <div class="prop"><span>Location</span>${j.loc}</div>
+   <div class="prop"><span>Type</span>${j.type}</div>
+   <div class="prop"><span>Registration</span>${j.reg}</div>
+   <div class="prop"><span>Applicants</span><span class="mono">${j.app}</span></div>
+   <div class="prop"><span>Posted</span><span class="mono">${j.age} ago</span></div>
+  </div>
+  <div class="acts"><button class="btn pri">Apply with profile <span class="kbd" style="background:rgba(0,0,0,.15);border-color:rgba(0,0,0,.2);color:#140700">↵</span></button><button class="btn" onclick="toggleSave(${j.id})">${j.saved?'Saved':'Save'} <span class="kbd">S</span></button></div>
+  <h3>About the role</h3>
+  <p>You will join a small, practical team delivering projects across Kenya. You own your designs from concept to handover, work directly with site teams and review the work of junior engineers.</p>
+  <h3>Responsibilities</h3>
+  <ul><li>Prepare and check calculations and drawings to current standards</li><li>Coordinate with architects, contractors and clients</li><li>Visit site to resolve queries and inspect works</li></ul>
+  <h3>Requirements</h3>
+  <ul><li>Degree in a relevant engineering discipline</li><li>${j.reg}</li><li>Three or more years of relevant experience</li></ul>
+  <h3>Tools</h3>
+  <div class="sk">${j.skills.map(s=>`<span>${s}</span>`).join('')}</div>
+  <div class="warn">${ic('i-flag')}<span>Never pay to apply or to get an interview. <a href="#" style="color:var(--txt);text-decoration:underline">Report this listing</a> if something looks wrong.</span></div>
+ </div>`;
+}
+function pick(id,open){
+ sel=id; const j=JOBS.find(x=>x.id===id); render(); detail(j);
+ const el=document.querySelector('.row.sel'); el&&el.scrollIntoView({block:'nearest'});
+ if(open&&innerWidth<=1180)document.getElementById('det').classList.add('show');
+}
+function closeDet(){document.getElementById('det').classList.remove('show')}
+function toggleSave(id){const j=JOBS.find(x=>x.id===id);j.saved=j.saved?0:1;document.getElementById('savedN').textContent=JOBS.filter(x=>x.saved).length;pick(id)}
+function enter(){document.getElementById('land').classList.remove('on');document.getElementById('app').classList.add('on');pick(sel)}
+function leave(){document.getElementById('app').classList.remove('on');document.getElementById('land').classList.add('on')}
+document.addEventListener('keydown',e=>{
+ if(!document.getElementById('app').classList.contains('on')||e.target.tagName==='INPUT')return;
+ const i=JOBS.findIndex(x=>x.id===sel);
+ if(e.key==='j'&&i<JOBS.length-1)pick(JOBS[i+1].id);
+ if(e.key==='k'&&i>0)pick(JOBS[i-1].id);
+ if(e.key==='s')toggleSave(sel);
+ if(e.key==='Escape')closeDet();
+});
+const ixr=(l,s,n,c)=>`<div class="ixr" onclick="enter()">${c?`<span class="co-av" style="--c:${c}">${l[0]}</span>`:''}<b>${l}</b>${s?`<small>${s}</small>`:''}<span class="n">${n}</span></div>`;
+document.getElementById('ix-disc').innerHTML=[['Civil','Structural, roads, water','412'],['Electrical','Power, solar, controls','286'],['Mechanical','Plant, HVAC, maintenance','231'],['Software','Backend, embedded, GIS','198'],['Mining','Geotech, processing','64'],['Surveying','Land, engineering survey','49']].map(r=>ixr(...r)).join('');
+document.getElementById('ix-loc').innerHTML=[['Nairobi','','412'],['Mombasa','','138'],['Nakuru','','64'],['Kisumu','','47'],['Eldoret','','31'],['Remote, Africa','','186']].map(r=>ixr(...r)).join('');
+document.getElementById('ix-co').innerHTML=[...new Map(JOBS.map(j=>[j.co,j])).values()].slice(0,6).map(j=>ixr(j.co,'',Math.ceil(j.app/5)+' roles',j.c)).join('');
+// landing preview (static rows)
+document.getElementById('preview').innerHTML=JOBS.slice(0,6).map(j=>rowH({...j,id:-1})).join('');
+document.querySelectorAll('#preview .row')[0].classList.add('sel');
+document.querySelectorAll('#preview .row').forEach(r=>r.onclick=enter);
+</script>
+</body>
+</html>
