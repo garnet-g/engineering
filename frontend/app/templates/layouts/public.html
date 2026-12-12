@@ -1,0 +1,66 @@
+{# context: current_user (optional; anonymous when missing) #}
+{% extends "layouts/base.html" %}
+{% import "components/ui.html" as ui %}
+{% import "components/nav.html" as nav %}
+
+{% block body_class %}pb-[72px] md:pb-0{% endblock %}
+
+{% block body %}
+{%- set user = current_user if current_user is defined else none %}
+{%- set signed_in = user is not none and user.is_authenticated %}
+{%- set role = user.role if signed_in else none %}
+<header class="site-header">
+  <div class="wrap site-bar">
+    <a class="logo" href="{{ url_for('home.index') }}" aria-label="Engineers Co home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#e4581b"/><path d="M11 9v14M11 9h12M11 16h8M11 23h12" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+      <span class="hidden md:inline">Engineers Co</span>
+    </a>
+    <a class="mini-search" href="{{ url('jobs.list') }}">
+      <span class="sr-only">Search jobs:</span>
+      <span class="truncate"><b>Any discipline</b> · Nairobi · Any type</span>
+      <span class="go">{{ ui.icon("search") }}</span>
+    </a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="{{ url('jobs.list') }}">Browse jobs</a>
+      <a href="{{ url('billing.pricing') }}">For employers</a>
+      {{ ui.button("Post a job", href=url("jobs.post_new"), variant="outline", size="sm") }}
+    </nav>
+    <div class="hidden items-center md:flex">
+      {%- if signed_in %}
+      <a href="{{ nav.dashboard_url(role) }}" class="grid h-11 w-11 place-items-center rounded-full" aria-label="Your account: {{ user.name }}">{{ ui.avatar(user.name, user.avatar_url) }}</a>
+      {%- else %}
+      <a href="{{ url('auth.login') }}" class="inline-flex min-h-[44px] items-center rounded-full px-3.5 text-sm font-medium hover:bg-sand">Log in</a>
+      {%- endif %}
+    </div>
+  </div>
+</header>
+
+<main id="main" class="page-fade">
+  {%- set flashes = get_flashed_messages(with_categories=true) %}
+  {%- if flashes %}<div class="wrap pt-5">{{ ui.flash_messages(flashes) }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+  <div class="wrap flex flex-wrap justify-between gap-x-16 gap-y-8">
+    <div class="max-w-[28ch]"><b>Engineers Co</b>Jobs for engineers in Kenya and across Africa.</div>
+    <nav aria-label="Engineers"><b>Engineers</b>
+      <a href="{{ url('jobs.list') }}">Browse jobs</a><br>
+      <a href="{{ url('jobs.alerts') }}">Job alerts</a><br>
+      <a href="{{ url('profiles.overview') }}">Profile</a>
+    </nav>
+    <nav aria-label="Employers"><b>Employers</b>
+      <a href="{{ url('jobs.post_new') }}">Post a job</a><br>
+      <a href="{{ url('billing.pricing') }}">Pricing</a><br>
+      <a href="{{ url('site.help') }}">Verification</a>
+    </nav>
+    <nav aria-label="Company"><b>Company</b>
+      <a href="{{ url('site.about') }}">About</a><br>
+      <a href="{{ url('site.privacy') }}">Privacy</a><br>
+      <a href="{{ url('site.terms') }}">Terms</a>
+    </nav>
+  </div>
+</footer>
+
+{{ nav.tabbar(role, user if signed_in else none, request.endpoint, public=True) }}
+{% endblock %}

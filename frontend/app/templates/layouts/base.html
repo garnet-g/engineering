@@ -1,18 +1,28 @@
-{# context: title: str (optional) #}
+{# context: none required; pages fill the blocks title, description, robots, canonical, og, content, scripts #}
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Engers Co{% endblock %}</title>
-  <link rel="stylesheet" href="/static/css/app.css">
-  <script src="/static/js/vendor/htmx.min.js" defer></script>
-  <script src="/static/js/vendor/alpine.min.js" defer></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}Engineers Co{% endblock %}</title>
+  <meta name="description" content="{% block description %}Engineering jobs in Kenya and across Africa, from employers we have checked.{% endblock %}">
+  {% block robots %}{% endblock %}
+  {% block canonical %}{% endblock %}
+  {% block og %}{% endblock %}
+  <meta name="theme-color" content="#fffdf9">
+  <link rel="preload" href="{{ url_for('static', filename='fonts/bricolage-grotesque-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <script src="{{ url_for('static', filename='js/vendor/htmx.min.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/vendor/alpine.min.js') }}" defer></script>
 </head>
-<body hx-headers='{"X-CSRFToken": "{{ csrf_token() }}"}'>
-  <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-btn focus:bg-accent focus:px-4 focus:py-3 focus:text-white">Skip to main content</a>
+<body class="{% block body_class %}{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token() }}"}'>
+  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-btn focus:bg-ink focus:px-4 focus:py-3 focus:text-white">Skip to main content</a>
+  {% block body %}
   <main id="main">
     {% block content %}{% endblock %}
   </main>
+  {% endblock %}
+  {% block scripts %}{% endblock %}
 </body>
 </html>

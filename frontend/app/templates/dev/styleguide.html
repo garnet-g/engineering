@@ -1,0 +1,220 @@
+{# context: jobs: list[JobSummary], job: JobDetail, company: Company, engineer: EngineerProfile, form: FormState, page_first: Page, page_middle: Page, page_single: Page #}
+{% extends "layouts/public.html" %}
+{% import "components/ui.html" as ui %}
+{% import "components/forms.html" as forms %}
+{% import "components/cards.html" as cards %}
+{% import "components/seo.html" as seo %}
+
+{% block title %}Styleguide | Engineers Co{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+
+{% macro section(name, file, note=None) -%}
+<section class="border-t border-line py-10" id="{{ name }}" aria-labelledby="h-{{ name }}">
+  <div class="mb-6 flex flex-wrap items-baseline justify-between gap-2">
+    <h2 id="h-{{ name }}" class="text-2xl font-bold"><code>{{ name }}</code></h2>
+    <span class="text-sm text-muted">components/{{ file }}</span>
+  </div>
+  {%- if note %}<p class="-mt-3 mb-6 max-w-[64ch] text-muted">{{ note }}</p>{% endif %}
+  {{ caller() }}
+</section>
+{%- endmacro %}
+
+{% macro state(label) -%}
+<div class="grid content-start gap-3">
+  <p class="text-xs font-semibold uppercase tracking-wide text-muted">{{ label }}</p>
+  <div>{{ caller() }}</div>
+</div>
+{%- endmacro %}
+
+{% block content %}
+<div class="wrap pb-16">
+  <div class="py-10">
+    <h1 class="text-4xl font-extrabold">Styleguide</h1>
+    <p class="mt-3 max-w-[60ch] text-lg text-muted">Every component in each of its states. Dev builds only. Names and companies below are sample data.</p>
+    <p class="mt-4 text-sm"><b>Layouts:</b> <code>public</code> (this page), <code>auth</code>, <code>app</code>, <code>adm</code>.</p>
+    <nav class="mt-6 flex flex-wrap gap-2" aria-label="Components">
+      {%- for n in ["button","badge","verified_badge","status_pill","avatar","empty_state","tabs","modal","flash_messages","icon","field","select","checkbox","file_upload","stepper","job_card","company_card","engineer_card","pagination","jobposting_jsonld"] %}
+      <a class="chip" href="#{{ n }}"><code>{{ n }}</code></a>
+      {%- endfor %}
+    </nav>
+  </div>
+
+  <section class="border-t border-line py-10" aria-labelledby="h-tokens">
+    <h2 id="h-tokens" class="mb-6 text-2xl font-bold">Tokens</h2>
+    <ul class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+      {%- for name, hex, cls in [("ink","#1d1a16","bg-ink"),("background","#fffdf9","bg-bg"),("sand","#f7f1e8","bg-sand"),("line","#e9e2d8","bg-line"),("accent","#e4581b","bg-accent"),("accent dark","#c4460f","bg-accent-dark"),("teal","#0f5b5c","bg-teal"),("success","#1f7a4d","bg-success"),("warning","#8a5a14","bg-warning"),("danger","#b42318","bg-danger")] %}
+      <li class="text-sm"><span class="mb-2 block h-14 rounded-btn border border-line {{ cls }}"></span><b>{{ name }}</b><br><code class="text-muted">{{ hex }}</code></li>
+      {%- endfor %}
+    </ul>
+    <div class="mt-8 grid gap-2">
+      <p class="font-heading text-5xl font-extrabold">Bricolage Grotesque</p>
+      <p class="text-lg">DM Sans for body text: plain language, short sentences.</p>
+    </div>
+  </section>
+
+  {% call section("button", "ui.html") %}
+  <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+    {% call state("primary") %}<div class="flex flex-wrap gap-2">{{ ui.button("Apply with your profile") }}{{ ui.button("Search", icon_name="search") }}</div>{% endcall %}
+    {% call state("outline / ghost / danger") %}<div class="flex flex-wrap gap-2">{{ ui.button("Save for later", variant="outline") }}{{ ui.button("Cancel", variant="ghost") }}{{ ui.button("Delete alert", variant="danger") }}</div>{% endcall %}
+    {% call state("link and small") %}<div class="flex flex-wrap gap-2">{{ ui.button("Post a job", href="#button", variant="outline", size="sm") }}{{ ui.button("Browse jobs", href="#button", size="sm") }}</div>{% endcall %}
+    {% call state("disabled") %}<div class="flex flex-wrap gap-2">{{ ui.button("Submit", type="submit", disabled=True) }}{{ ui.button("Next", href="#button", variant="outline", disabled=True) }}</div>{% endcall %}
+  </div>
+  {% endcall %}
+
+  {% call section("badge", "ui.html") %}
+  <div class="flex flex-wrap gap-2">
+    {%- for tone in ["neutral", "accent", "teal", "success", "warning", "danger", "muted"] %}{{ ui.badge(tone|capitalize, tone) }}{% endfor %}
+  </div>
+  <p class="mb-3 mt-6 text-xs font-semibold uppercase tracking-wide text-muted">chip (filter): default, active</p>
+  <div class="flex flex-wrap gap-2">{{ ui.chip("All disciplines", active=True) }}{{ ui.chip("Civil") }}{{ ui.chip("Electrical") }}{{ ui.chip("Remote", href="#badge") }}</div>
+  <p class="mb-3 mt-6 text-xs font-semibold uppercase tracking-wide text-muted">skill</p>
+  <div class="flex flex-wrap gap-2"><span class="skill">Revit</span><span class="skill">ETABS</span><span class="skill">Eurocode</span></div>
+  {% endcall %}
+
+  {% call section("verified_badge", "ui.html") %}
+  <div class="flex flex-wrap gap-8">
+    {% call state("verified") %}{{ ui.verified_badge(company) }}{% endcall %}
+    {% call state("pending") %}{{ ui.verified_badge({"verified": False}) }}{% endcall %}
+  </div>
+  {% endcall %}
+
+  {% call section("status_pill", "ui.html", "Application and job statuses.") %}
+  <div class="grid gap-4">
+    <div class="flex flex-wrap gap-2">{% for s in ["submitted","viewed","shortlisted","interview","hired","rejected","withdrawn"] %}{{ ui.status_pill(s) }}{% endfor %}</div>
+    <div class="flex flex-wrap gap-2">{% for s in ["draft","pending_review","live","expired","closed","rejected"] %}{{ ui.status_pill(s) }}{% endfor %}</div>
+  </div>
+  {% endcall %}
+
+  {% call section("avatar", "ui.html") %}
+  <div class="flex flex-wrap items-end gap-6">
+    {% call state("initials 36") %}{{ ui.avatar("Wanjiru Kamau") }}{% endcall %}
+    {% call state("initials 48") %}{{ ui.avatar("Otieno Achieng", size=48) }}{% endcall %}
+    {% call state("initials 64") %}{{ ui.avatar("Njeri", size=64) }}{% endcall %}
+  </div>
+  {% endcall %}
+
+  {% call section("empty_state", "ui.html") %}
+  <div class="grid gap-6 lg:grid-cols-2">
+    {% call state("with action") %}{{ ui.empty_state("No roles match these filters", "Try fewer filters, or get an email when a matching role is posted.", {"label": "Clear filters", "href": "#empty_state"}) }}{% endcall %}
+    {% call state("text only") %}{{ ui.empty_state("No messages yet", "Employers who contact you will appear here.") }}{% endcall %}
+  </div>
+  {% endcall %}
+
+  {% call section("tabs", "ui.html") %}
+  {{ ui.tabs([
+    {"key": "account", "label": "Account", "href": "#tabs"},
+    {"key": "privacy", "label": "Privacy", "href": "#tabs"},
+    {"key": "notifications", "label": "Notifications", "href": "#tabs", "count": 2},
+    {"key": "security", "label": "Security", "href": "#tabs"},
+  ], "privacy", label="Settings") }}
+  {% endcall %}
+
+  {% call section("modal", "ui.html", "Native dialog: Escape closes it and focus returns to the button.") %}
+  {% call ui.modal("sg-modal", "Withdraw application?", trigger="Withdraw application") %}
+    <p class="text-muted">The employer will no longer see your application for Senior Structural Engineer. You can apply again while the role is open.</p>
+    <form method="dialog" class="mt-6 flex justify-end gap-2">
+      {{ ui.button("Keep it", type="submit", variant="ghost") }}{{ ui.button("Withdraw", type="submit", variant="danger") }}
+    </form>
+  {% endcall %}
+  {% endcall %}
+
+  {% call section("flash_messages", "ui.html") %}
+  {{ ui.flash_messages([
+    ("success", "Your profile was saved."),
+    ("info", "We sent a code to the number ending 214."),
+    ("warning", "This role closes in 2 days."),
+    ("error", "We could not send your application. Try again."),
+  ]) }}
+  {% endcall %}
+
+  {% call section("icon", "ui.html", "Inline SVG sprite at static/img/sprite.svg. Icons are decorative; label the control that holds them.") %}
+  <ul class="grid grid-cols-3 gap-3 text-xs text-muted sm:grid-cols-6 lg:grid-cols-10">
+    {%- for n in ["search","pin","heart","shield","msg","user","users","clock","brief","back","next","down","flag","home","grid","bell","file","settings","building","list","check","x","plus","upload","info","alert","logout","inbox","c-civil","c-elec","c-mech","c-soft","c-mine","c-chem","c-water","c-sur"] %}
+    <li class="flex flex-col items-center gap-2 rounded-btn border border-line bg-white p-3 text-ink">{{ ui.icon(n) }}<code class="text-muted">{{ n }}</code></li>
+    {%- endfor %}
+  </ul>
+  {% endcall %}
+
+  {% call section("field", "forms.html") %}
+  <div class="grid max-w-3xl gap-6 sm:grid-cols-2">
+    {{ forms.field("title", "Job title", form, hint="For example, Site Engineer, Roads.", required=True) }}
+    {{ forms.field("email", "Email address", form, type="email", autocomplete="email") }}
+    {{ forms.field("phone", "Phone number", type="tel", placeholder="07xx xxx xxx", disabled=True) }}
+    {{ forms.field("cover_letter", "Cover letter", type="textarea", hint="Optional. A few lines on why you fit the role.") }}
+  </div>
+  {% endcall %}
+
+  {% call section("select", "forms.html") %}
+  <div class="grid max-w-3xl gap-6 sm:grid-cols-2">
+    {{ forms.select("discipline", "Discipline", ["Civil", "Electrical", "Mechanical", "Software"], placeholder="Any discipline") }}
+    {{ forms.select("type", "Job type", [("full_time", "Full-time"), ("contract", "Contract")], value="contract", disabled=True) }}
+    {{ forms.select("body", "Registration body", ["EBK", "ERB", "IEK"], form=form, placeholder="Choose one") }}
+  </div>
+  {% endcall %}
+
+  {% call section("checkbox", "forms.html") %}
+  <div class="grid max-w-xl gap-2">
+    {{ forms.checkbox("remote", "Remote only") }}
+    {{ forms.checkbox("alerts", "Email me roles like this", checked=True, hint="At most one email a day.") }}
+    {{ forms.checkbox("terms", "I accept the terms", form=form) }}
+    {{ forms.checkbox("marketing", "Send me product news", disabled=True) }}
+  </div>
+  {% endcall %}
+
+  {% call section("file_upload", "forms.html", "Markup only for now; upload.js signs and sends the file and writes the key into the hidden input.") %}
+  <div class="grid gap-6 lg:grid-cols-2">
+    {% call state("idle") %}{{ forms.file_upload("cv", "cv_key", label="Your CV") }}{% endcall %}
+    {% call state("done") %}{{ forms.file_upload("certificate", "cert_key", label="Registration certificate", filename="ebk-certificate.pdf") }}{% endcall %}
+    {% call state("error") %}{{ forms.file_upload("portfolio", "portfolio_key", label="Portfolio file", form=form) }}{% endcall %}
+    {% call state("disabled") %}{{ forms.file_upload("logo", "logo_key", label="Company logo", disabled=True) }}{% endcall %}
+  </div>
+  {% endcall %}
+
+  {% call section("stepper", "forms.html") %}
+  <div class="grid gap-6">
+    {{ forms.stepper([
+      {"key": "basics", "label": "Basics", "href": "#stepper"},
+      {"key": "experience", "label": "Experience", "href": "#stepper"},
+      {"key": "education", "label": "Education", "href": "#stepper"},
+      {"key": "skills", "label": "Skills"},
+      {"key": "certifications", "label": "Certifications"},
+      {"key": "portfolio", "label": "Portfolio"},
+      {"key": "preferences", "label": "Preferences"},
+    ], "education", label="Profile steps") }}
+    {{ forms.stepper(["Details", "Requirements", "Pay", "Preview"], "Details", label="Job posting steps") }}
+  </div>
+  {% endcall %}
+
+  {% call section("job_card", "cards.html", "Verified and saved, unverified without a salary.") %}
+  <div class="grid gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
+    {%- for j in jobs %}{{ cards.job_card(j) }}{% endfor %}
+  </div>
+  {% endcall %}
+
+  {% call section("company_card", "cards.html") %}
+  <div class="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+    {{ cards.company_card(company) }}
+    {{ cards.company_card({"name": "Maji Works", "slug": "maji-works", "industry": "Water", "verified": False, "open_jobs": 1}) }}
+  </div>
+  {% endcall %}
+
+  {% call section("engineer_card", "cards.html") %}
+  <div class="grid gap-3.5 lg:grid-cols-2">
+    {{ cards.engineer_card(engineer) }}
+    {{ cards.engineer_card({"handle": "otieno-a", "name": "Otieno Achieng", "headline": "Graduate mechanical engineer", "discipline": "Mechanical", "location": "Mombasa", "skills": []}) }}
+  </div>
+  {% endcall %}
+
+  {% call section("pagination", "cards.html", "First page, a middle page, and a single page (renders nothing).") %}
+  {{ cards.pagination(page_first, "dev.styleguide") }}
+  {{ cards.pagination(page_middle, "dev.styleguide", q="civil") }}
+  {{ cards.pagination(page_single, "dev.styleguide") }}
+  {% endcall %}
+
+  {% call section("jobposting_jsonld", "seo.html", "Emits schema.org JobPosting data in the page head of a job page. Output for the first sample job:") %}
+  {%- set ld = seo.jobposting_jsonld(job) %}
+  {{ ld }}
+  <pre class="overflow-x-auto rounded-card bg-ink p-5 text-[13px] leading-relaxed text-white"><code>{{ ld|striptags }}</code></pre>
+  {% endcall %}
+</div>
+{% endblock %}

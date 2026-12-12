@@ -1,0 +1,105 @@
+{# Navigation used by the layouts. Import with:
+   {% import "components/nav.html" as nav %}
+   `user` is the current user or none (anonymous); `active` is request.endpoint. #}
+{% from "components/ui.html" import icon %}
+
+{% set DASHBOARDS = {"engineer": "engineer.dashboard", "employer": "employers.dashboard", "admin": "admin.dashboard"} %}
+
+{% macro _link(item, active, cls) -%}
+<a class="{{ cls }}" href="{{ url(item.endpoint, **item.args) }}"{% if item.endpoint == active %} aria-current="page"{% endif %}>
+  {{- icon(item.icon) }}<span>{{ item.label }}</span>
+  {%- if item.count %}<span class="count" aria-label="{{ item.count }} unread">{{ item.count if item.count < 100 else "99+" }}</span>{% endif -%}
+</a>
+{%- endmacro %}
+
+{# Sidebar per role (spec section 7). Admin entries follow the user's permissions. #}
+{% macro sidebar(role, user, active) -%}
+{%- set msgs = user.unread_messages if user else 0 -%}
+{%- if role == "employer" -%}
+  {%- set items = [
+    {"label": "Dashboard", "endpoint": "employers.dashboard", "icon": "grid", "args": {}},
+    {"label": "Jobs", "endpoint": "employers.jobs", "icon": "brief", "args": {}},
+    {"label": "Candidates", "endpoint": "employers.candidates", "icon": "users", "args": {}},
+    {"label": "Messages", "endpoint": "messaging.inbox", "icon": "msg", "args": {}, "count": msgs},
+    {"label": "Team", "endpoint": "employers.team", "icon": "user", "args": {}},
+    {"label": "Company", "endpoint": "employers.company_edit", "icon": "building", "args": {}},
+    {"label": "Settings", "endpoint": "employers.settings", "icon": "settings", "args": {"tab": "account"}},
+  ] -%}
+{%- elif role == "admin" -%}
+  {%- set perms = (user.permissions if user else []) or [] -%}
+  {%- set items = [{"label": "Dashboard", "endpoint": "admin.dashboard", "icon": "grid", "args": {}}] -%}
+  {%- for perm, label, endpoint, ico in [
+    ("verify", "Verification", "admin.verification_queue", "shield"),
+    ("moderate", "Moderation", "admin.moderation_queue", "flag"),
+    ("users", "Users", "admin.users", "users"),
+    ("content", "Content", "admin.content", "file"),
+    ("audit", "Audit log", "admin.audit_log", "list"),
+  ] if perm in perms or not user -%}
+    {%- set _ = items.append({"label": label, "endpoint": endpoint, "icon": ico, "args": {}}) -%}
+  {%- endfor -%}
+{%- else -%}
+  {%- set items = [
+    {"label": "Home", "endpoint": "engineer.dashboard", "icon": "home", "args": {}},
+    {"label": "Jobs", "endpoint": "jobs.list", "icon": "search", "args": {}},
+    {"label": "Saved", "endpoint": "jobs.saved", "icon": "heart", "args": {}},
+    {"label": "Applications", "endpoint": "jobs.my_applications", "icon": "file", "args": {}},
+    {"label": "Messages", "endpoint": "messaging.inbox", "icon": "msg", "args": {}, "count": msgs},
+    {"label": "Alerts", "endpoint": "jobs.alerts", "icon": "bell", "args": {}},
+    {"label": "Settings", "endpoint": "profiles.settings", "icon": "settings", "args": {"tab": "account"}},
+  ] -%}
+{%- endif -%}
+<nav aria-label="Account">
+  <ul class="grid gap-0.5">
+    {%- for item in items %}
+    <li>{{ _link(item, active, "side-link") }}</li>
+    {%- endfor %}
+  </ul>
+</nav>
+{%- endmacro %}
+
+{# Bottom tab bar on phones. Public pages get Explore/Saved/Messages/Profile;
+   the app shell gets the role's main sections. #}
+{% macro tabbar(role, user, active, public=False) -%}
+{%- set msgs = user.unread_messages if user else 0 -%}
+{%- if public -%}
+  {%- set profile = {"engineer": "profiles.overview", "employer": "employers.dashboard", "admin": "admin.dashboard"}.get(role, "auth.login") -%}
+  {%- set items = [
+    {"label": "Explore", "endpoint": "home.index", "icon": "search", "args": {}},
+    {"label": "Saved", "endpoint": "jobs.saved", "icon": "heart", "args": {}},
+    {"label": "Messages", "endpoint": "messaging.inbox", "icon": "msg", "args": {}, "count": msgs},
+    {"label": "Profile", "endpoint": profile, "icon": "user", "args": {}},
+  ] -%}
+{%- elif role == "employer" -%}
+  {%- set items = [
+    {"label": "Dashboard", "endpoint": "employers.dashboard", "icon": "grid", "args": {}},
+    {"label": "Jobs", "endpoint": "employers.jobs", "icon": "brief", "args": {}},
+    {"label": "Candidates", "endpoint": "employers.candidates", "icon": "users", "args": {}},
+    {"label": "Messages", "endpoint": "messaging.inbox", "icon": "msg", "args": {}, "count": msgs},
+    {"label": "Company", "endpoint": "employers.company_edit", "icon": "building", "args": {}},
+  ] -%}
+{%- elif role == "admin" -%}
+  {%- set items = [
+    {"label": "Dashboard", "endpoint": "admin.dashboard", "icon": "grid", "args": {}},
+    {"label": "Verify", "endpoint": "admin.verification_queue", "icon": "shield", "args": {}},
+    {"label": "Moderate", "endpoint": "admin.moderation_queue", "icon": "flag", "args": {}},
+    {"label": "Users", "endpoint": "admin.users", "icon": "users", "args": {}},
+  ] -%}
+{%- else -%}
+  {%- set items = [
+    {"label": "Home", "endpoint": "engineer.dashboard", "icon": "home", "args": {}},
+    {"label": "Jobs", "endpoint": "jobs.list", "icon": "search", "args": {}},
+    {"label": "Applications", "endpoint": "jobs.my_applications", "icon": "file", "args": {}},
+    {"label": "Messages", "endpoint": "messaging.inbox", "icon": "msg", "args": {}, "count": msgs},
+    {"label": "Profile", "endpoint": "profiles.overview", "icon": "user", "args": {}},
+  ] -%}
+{%- endif -%}
+<nav class="tabbar {{ 'md:hidden' if public else 'lg:hidden' }}" aria-label="Quick links">
+  {%- for item in items %}
+  {{ _link(item, active, "") }}
+  {%- endfor %}
+</nav>
+{%- endmacro %}
+
+{% macro dashboard_url(role) -%}
+{{- url(DASHBOARDS[role]) if role in DASHBOARDS else url_for("home.index") -}}
+{%- endmacro %}

@@ -1,0 +1,98 @@
+{# Cards and pagination. Import with: {% import "components/cards.html" as cards %}
+   Cards use attribute access, so view-model objects and plain dicts both work. #}
+{% from "components/ui.html" import icon, avatar, badge, verified_badge %}
+
+{# job: JobSummary (id, slug, title, company{name, slug, verified}, location, type,
+   salary_min, salary_max, currency, saved) #}
+{% macro job_card(job) -%}
+{%- set co = job.company -%}
+{%- set salary = job.salary_min|money_range(job.salary_max, job.currency or "KES") -%}
+<article class="job-card">
+  <div class="thumb" style="{{ co.name|tile }}">
+    {%- if co.verified %}<span class="tag">{{ icon("shield") }}Verified</span>{% endif %}
+    <span class="mono" aria-hidden="true">{{ (co.name or "?")[0]|upper }}</span>
+  </div>
+  <form method="post" action="{{ url('jobs.save', job_id=job.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="heart" type="submit" aria-pressed="{{ 'true' if job.saved else 'false' }}" aria-label="Save {{ job.title }}">{{ icon("heart") }}</button>
+  </form>
+  <div class="px-0.5 pt-3">
+    <h3><a href="{{ url('jobs.detail', slug=job.slug) }}">{{ job.title }}</a></h3>
+    <p class="sub">{{ co.name }}</p>
+    <p class="sub">{{ job.location }}{% if job.type %} · {{ job.type }}{% endif %}</p>
+    {%- if salary %}
+    <p class="sal">{{ salary }} <span>/ month</span></p>
+    {%- else %}
+    <p class="sal"><span>Salary not listed</span></p>
+    {%- endif %}
+  </div>
+</article>
+{%- endmacro %}
+
+{# company: Company (slug, name, industry, verified, open_jobs) #}
+{% macro company_card(company) -%}
+<article class="row-card">
+  <span class="tile tile-logo" style="{{ company.name|tile }}" aria-hidden="true">{{ (company.name or "?")[0]|upper }}</span>
+  <div class="min-w-0">
+    <h3 class="truncate text-base font-bold leading-tight"><a href="{{ url('employers.public', slug=company.slug) }}">{{ company.name }}</a></h3>
+    <p class="text-sm text-muted">
+      {%- if company.industry %}{{ company.industry }} · {% endif -%}
+      {{ company.open_jobs or 0 }} open role{{ "" if company.open_jobs == 1 else "s" }}</p>
+    <div class="mt-1">{{ verified_badge(company) }}</div>
+  </div>
+</article>
+{%- endmacro %}
+
+{# engineer: EngineerProfile summary (handle, name, headline, discipline, location,
+   avatar_url, skills[], registration{body, verified}) #}
+{% macro engineer_card(engineer) -%}
+{%- set skills = engineer.skills or [] -%}
+<article class="row-card items-start">
+  {{ avatar(engineer.name, engineer.avatar_url, 48) }}
+  <div class="min-w-0 flex-1">
+    <h3 class="text-base font-bold leading-tight"><a href="{{ url('profiles.public', handle=engineer.handle) }}">{{ engineer.name }}</a></h3>
+    {%- if engineer.headline %}<p class="text-sm">{{ engineer.headline }}</p>{% endif %}
+    <p class="text-sm text-muted">{{ [engineer.discipline, engineer.location]|select|join(" · ") }}</p>
+    {%- if engineer.registration and engineer.registration.verified %}
+    <p class="verified mt-1">{{ icon("shield") }}{{ engineer.registration.body }} registered</p>
+    {%- endif %}
+    {%- if skills %}
+    <ul class="mt-3 flex flex-wrap gap-1.5" aria-label="Skills">
+      {%- for s in skills[:4] %}<li class="skill">{{ s }}</li>{% endfor %}
+      {%- if skills|length > 4 %}<li class="skill text-muted">+{{ skills|length - 4 }} more</li>{% endif %}
+    </ul>
+    {%- endif %}
+  </div>
+</article>
+{%- endmacro %}
+
+{# page: Page (page, pages, has_prev, has_next); extra keywords are kept in every link. #}
+{% macro pagination(page, endpoint) -%}
+{%- if page.pages > 1 %}
+{%- set nums = [1, page.page - 1, page.page, page.page + 1, page.pages]|select(">=", 1)|select("<=", page.pages)|unique|sort -%}
+<nav class="mt-10" aria-label="Pagination">
+  <div class="pager">
+    {%- if page.has_prev %}
+    <a href="{{ url(endpoint, page=page.page - 1, **kwargs) }}" rel="prev">{{ icon("back") }}<span class="sr-only">Previous page</span></a>
+    {%- else %}
+    <span aria-disabled="true">{{ icon("back") }}<span class="sr-only">Previous page</span></span>
+    {%- endif %}
+    {%- set ns = namespace(last=0) %}
+    {%- for n in nums %}
+    {%- if n - ns.last > 1 %}<span class="gap" aria-hidden="true">…</span>{% endif %}
+    {%- if n == page.page %}
+    <span aria-current="page"><span class="sr-only">Page </span>{{ n }}</span>
+    {%- else %}
+    <a href="{{ url(endpoint, page=n, **kwargs) }}"><span class="sr-only">Page </span>{{ n }}</a>
+    {%- endif %}
+    {%- set ns.last = n %}
+    {%- endfor %}
+    {%- if page.has_next %}
+    <a href="{{ url(endpoint, page=page.page + 1, **kwargs) }}" rel="next">{{ icon("next") }}<span class="sr-only">Next page</span></a>
+    {%- else %}
+    <span aria-disabled="true">{{ icon("next") }}<span class="sr-only">Next page</span></span>
+    {%- endif %}
+  </div>
+</nav>
+{%- endif %}
+{%- endmacro %}

@@ -1,0 +1,109 @@
+{# Form macros. Import with: {% import "components/forms.html" as forms %}
+   `form` is a FormState (values, errors); every macro works without one. #}
+{% from "components/ui.html" import icon, attrs %}
+
+{% macro _help(id, hint, error) -%}
+{%- if hint %}<p class="hint" id="{{ id }}-hint">{{ hint }}</p>{% endif %}
+{%- if error %}<p class="error-text" id="{{ id }}-error">{{ icon("alert") }}<span>{{ error }}</span></p>{% endif %}
+{%- endmacro %}
+
+{% macro _described(id, hint, error) -%}
+{%- set ids = [] %}{% if hint %}{% set _ = ids.append(id ~ "-hint") %}{% endif %}{% if error %}{% set _ = ids.append(id ~ "-error") %}{% endif -%}
+{%- if ids %} aria-describedby="{{ ids|join(' ') }}"{% endif %}{% if error %} aria-invalid="true"{% endif -%}
+{%- endmacro %}
+
+{# type: any input type, or "textarea". Extra keywords become attributes
+   (required=True, placeholder="...", autocomplete="email", disabled=True). #}
+{% macro field(name, label, form=None, type="text", hint=None, value=None) -%}
+{%- set id = kwargs.pop("id", "f-" ~ name) -%}
+{%- set error = form.error(name) if form else None -%}
+{%- set current = value if value is not none else (form.values.get(name) if form else None) -%}
+<div class="field">
+  <label class="label" for="{{ id }}">{{ label }}{% if kwargs.get("required") %} <span class="font-normal text-muted">(required)</span>{% endif %}</label>
+  {%- if type == "textarea" %}
+  <textarea class="input" id="{{ id }}" name="{{ name }}"{{ _described(id, hint, error) }}{{ attrs(kwargs) }}>{{ current or "" }}</textarea>
+  {%- else %}
+  <input class="input" id="{{ id }}" name="{{ name }}" type="{{ type }}"{% if current is not none and type != "password" %} value="{{ current }}"{% endif %}{{ _described(id, hint, error) }}{{ attrs(kwargs) }}>
+  {%- endif %}
+  {{ _help(id, hint, error) }}
+</div>
+{%- endmacro %}
+
+{# options: list of (value, label) pairs or plain strings. #}
+{% macro select(name, label, options, form=None, hint=None, value=None, placeholder=None) -%}
+{%- set id = kwargs.pop("id", "f-" ~ name) -%}
+{%- set error = form.error(name) if form else None -%}
+{%- set current = value if value is not none else (form.values.get(name) if form else None) -%}
+<div class="field">
+  <label class="label" for="{{ id }}">{{ label }}</label>
+  <select class="input" id="{{ id }}" name="{{ name }}"{{ _described(id, hint, error) }}{{ attrs(kwargs) }}>
+    {%- if placeholder %}<option value="">{{ placeholder }}</option>{% endif %}
+    {%- for option in options %}
+    {%- set v, text = option if option is not string else (option, option) %}
+    <option value="{{ v }}"{% if current is not none and v|string == current|string %} selected{% endif %}>{{ text }}</option>
+    {%- endfor %}
+  </select>
+  {{ _help(id, hint, error) }}
+</div>
+{%- endmacro %}
+
+{% macro checkbox(name, label, form=None, hint=None, checked=None, value="1") -%}
+{%- set id = kwargs.pop("id", "f-" ~ name) -%}
+{%- set error = form.error(name) if form else None -%}
+{%- set on = checked if checked is not none else (form and form.values.get(name) not in (None, "", False)) -%}
+<div class="field">
+  <label class="check" for="{{ id }}">
+    <input type="checkbox" id="{{ id }}" name="{{ name }}" value="{{ value }}"{% if on %} checked{% endif %}{{ _described(id, hint, error) }}{{ attrs(kwargs) }}>
+    <span>{{ label }}</span>
+  </label>
+  <div class="pl-8">{{ _help(id, hint, error) }}</div>
+</div>
+{%- endmacro %}
+
+{% set UPLOAD_HINTS = {
+  "cv": "PDF or Word document, up to 5 MB.",
+  "certificate": "PDF, JPG or PNG, up to 5 MB.",
+  "portfolio": "PDF, JPG or PNG, up to 10 MB.",
+  "logo": "Square PNG or JPG, up to 2 MB.",
+  "avatar": "Square JPG or PNG, up to 2 MB.",
+} %}
+
+{# Markup only: static/js/upload.js (Task 8) signs and uploads the chosen file
+   and writes the returned key into the hidden input `name`. The file itself is
+   never posted with the form, so the visible input has no name. #}
+{% macro file_upload(kind, name, label="Upload a file", form=None, hint=None, accept=None, filename=None) -%}
+{%- set id = "u-" ~ name -%}
+{%- set error = form.error(name) if form else None -%}
+{%- set hint = hint or UPLOAD_HINTS.get(kind) -%}
+<div class="field" data-upload-kind="{{ kind }}" data-upload-target="{{ name }}">
+  <p class="label" id="{{ id }}-label">{{ label }}</p>
+  <div class="upload" data-state="{{ 'error' if error else ('done' if filename else 'idle') }}">
+    <span class="grid h-11 w-11 place-items-center rounded-full bg-sand">{{ icon("upload") }}</span>
+    <p class="text-[15px]"><span class="font-semibold underline underline-offset-4">Choose a file</span> or drop it here</p>
+    <p class="text-[13px] text-muted" data-upload-filename>{{ filename or "" }}</p>
+    <input type="file" id="{{ id }}" aria-labelledby="{{ id }}-label"{% if accept %} accept="{{ accept }}"{% endif %}{{ _described(id, hint, error) }}{{ attrs(kwargs) }}>
+  </div>
+  <input type="hidden" name="{{ name }}" value="{{ form.values.get(name, '') if form else '' }}">
+  {%- if hint %}<p class="hint" id="{{ id }}-hint">{{ hint }}</p>{% endif %}
+  <p class="error-text{{ '' if error else ' hidden' }}" id="{{ id }}-error" role="alert" data-upload-error>{{ icon("alert") }}<span>{{ error or "" }}</span></p>
+</div>
+{%- endmacro %}
+
+{# steps: list of {"key", "label", "href" (optional)} or plain strings; current: a key.
+   Steps before `current` show as done and link back when they have an href. #}
+{% macro stepper(steps, current, label="Progress") -%}
+{%- set keys = [] %}{% for s in steps %}{% set _ = keys.append(s if s is string else s.key) %}{% endfor -%}
+{%- set at = keys.index(current) if current in keys else 0 -%}
+<nav class="min-w-0 max-w-full" aria-label="{{ label }}">
+  <ol class="stepper">
+    {%- for s in steps %}
+    {%- set text = s if s is string else s.label %}
+    {%- set state = "done" if loop.index0 < at else ("current" if loop.index0 == at else "todo") %}
+    <li data-state="{{ state }}"{% if state == "current" %} aria-current="step"{% endif %}>
+      {%- set inner %}<span class="step-dot">{% if state == "done" %}{{ icon("check", "!w-4 !h-4") }}<span class="sr-only">Done:</span>{% else %}{{ loop.index }}{% endif %}</span>{{ text }}{% endset %}
+      {%- if s is not string and s.href and state != "current" %}<a href="{{ s.href }}">{{ inner }}</a>{% else %}<span class="inline-flex items-center gap-2" style="min-height:44px">{{ inner }}</span>{% endif %}
+    </li>
+    {%- endfor %}
+  </ol>
+</nav>
+{%- endmacro %}

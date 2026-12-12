@@ -1,0 +1,66 @@
+{# context: current_user (optional; anonymous when missing). Pages fill `heading` (top bar title) and `content`. #}
+{% extends "layouts/base.html" %}
+{% import "components/ui.html" as ui %}
+{% import "components/nav.html" as nav %}
+
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block body_class %}bg-sand pb-[72px] lg:pb-0{% endblock %}
+
+{% block body %}
+{%- set user = current_user if current_user is defined else none %}
+{%- set signed_in = user is not none and user.is_authenticated %}
+{%- set role = user.role if signed_in else none %}
+{%- block role_strip scoped %}{% endblock %}
+<div class="shell {% block shell_class %}{% endblock %}">
+  <aside class="sidebar">
+    <a class="logo mb-5 px-2" href="{{ url_for('home.index') }}" aria-label="Engineers Co home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#e4581b"/><path d="M11 9v14M11 9h12M11 16h8M11 23h12" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+      <span>Engineers Co</span>
+    </a>
+    {%- block sidebar scoped %}{{ nav.sidebar(role, user if signed_in else none, request.endpoint) }}{% endblock %}
+  </aside>
+
+  <div class="min-w-0">
+    <header class="topbar">
+      <a class="logo lg:hidden" href="{{ url_for('home.index') }}" aria-label="Engineers Co home">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#e4581b"/><path d="M11 9v14M11 9h12M11 16h8M11 23h12" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+      </a>
+      <h1>{% block heading %}{% endblock %}</h1>
+      <div class="ml-auto flex items-center gap-1">
+        {%- if signed_in %}
+        {%- set unread = user.unread_notifications or 0 %}
+        <a class="icon-btn" href="{{ url('notifications.center') }}" aria-label="Notifications{% if unread %}, {{ unread }} unread{% endif %}">
+          {{- ui.icon("bell") }}{% if unread %}<span class="count" aria-hidden="true">{{ unread if unread < 100 else "99+" }}</span>{% endif -%}
+        </a>
+        <div class="relative" x-data="{ open: false }" @keydown.escape.window="open = false" @click.outside="open = false">
+          <button type="button" class="grid h-11 w-11 place-items-center rounded-full" :aria-expanded="open.toString()" aria-expanded="false" aria-controls="account-menu" @click="open = !open">
+            <span class="sr-only">Account menu for {{ user.name }}</span>{{ ui.avatar(user.name, user.avatar_url) }}
+          </button>
+          <div class="menu" id="account-menu" x-cloak x-show="open" x-transition.opacity>
+            <p class="truncate px-3 pb-1 pt-2 text-sm font-semibold">{{ user.name }}</p>
+            <p class="px-3 pb-2 text-xs capitalize text-muted">{{ role }}</p>
+            {%- if role == "engineer" %}
+            <a href="{{ url('profiles.overview') }}">{{ ui.icon("user") }}Your profile</a>
+            {%- endif %}
+            <a href="{{ nav.dashboard_url(role) }}">{{ ui.icon("grid") }}Dashboard</a>
+            <form method="post" action="{{ url('auth.logout') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit">{{ ui.icon("logout") }}Log out</button>
+            </form>
+          </div>
+        </div>
+        {%- else %}
+        <a href="{{ url('auth.login') }}" class="btn btn-outline btn-sm">Log in</a>
+        {%- endif %}
+      </div>
+    </header>
+
+    <main id="main" class="page-fade mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-6 lg:py-8">
+      {%- set flashes = get_flashed_messages(with_categories=true) %}
+      {%- if flashes %}<div class="mb-5">{{ ui.flash_messages(flashes) }}</div>{% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{%- block tabbar scoped %}{{ nav.tabbar(role, user if signed_in else none, request.endpoint) }}{% endblock %}
+{% endblock %}

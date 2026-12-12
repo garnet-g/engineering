@@ -1,0 +1,17 @@
+{# context: current_user (optional; anonymous when missing). Admin shell: denser, with an environment and role strip. #}
+{% extends "layouts/app.html" %}
+{% import "components/nav.html" as nav %}
+
+{% block role_strip scoped %}
+<div class="role-strip" role="note" aria-label="Environment">
+  <span class="rounded-full bg-white/15 px-2 py-0.5">{{ "Mock data" if config.MOCK else "Live" }}</span>
+  <span>Admin{% if signed_in %} · {{ user.name }}{% endif %}</span>
+  {%- if signed_in and user.permissions %}
+  <span class="hidden truncate font-normal text-white/80 sm:inline">Permissions: {{ user.permissions|join(", ") }}</span>
+  {%- endif %}
+</div>
+{% endblock %}
+
+{% block shell_class %}dense{% endblock %}
+{% block sidebar scoped %}{{ nav.sidebar("admin", user if signed_in else none, request.endpoint) }}{% endblock %}
+{% block tabbar scoped %}{{ nav.tabbar("admin", user if signed_in else none, request.endpoint) }}{% endblock %}

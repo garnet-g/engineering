@@ -1,0 +1,131 @@
+{# Core UI macros. Import with: {% import "components/ui.html" as ui %} #}
+
+{# Extra HTML attributes from keyword args: hx_post="/x" -> hx-post="/x",
+   True -> bare attribute, None/False -> omitted. #}
+{% macro attrs(values) -%}
+  {%- for key, value in values.items() if value is not none and value is not sameas false -%}
+    {{ " " }}{{ key|replace("_", "-") }}{% if value is not sameas true %}="{{ value }}"{% endif %}
+  {%- endfor -%}
+{%- endmacro %}
+
+{% macro icon(name, class="") -%}
+<svg class="icon{{ ' ' ~ class if class }}" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='img/sprite.svg') }}#{{ name if name.startswith('c-') else 'i-' ~ name }}"/></svg>
+{%- endmacro %}
+
+{# variant: primary | outline | ghost | danger. Optional: size="sm", icon_name="search"
+   for a leading icon, class_ for extra classes; any other keyword becomes an HTML
+   attribute (hx_post -> hx-post). A disabled link loses its href and gets aria-disabled. #}
+{# Class names are spelled out in full so the Tailwind build keeps them. #}
+{% set VARIANTS = {"primary": "btn-primary", "outline": "btn-outline", "ghost": "btn-ghost", "danger": "btn-danger"} %}
+{% set TONES = {"neutral": "tone-neutral", "accent": "tone-accent", "teal": "tone-teal", "success": "tone-success",
+                "warning": "tone-warning", "danger": "tone-danger", "muted": "tone-muted"} %}
+
+{% macro button(label, href=None, variant="primary", type="button", icon_name=None, size=None, class_="") -%}
+{%- set cls = "btn " ~ VARIANTS.get(variant, "btn-primary") ~ (" btn-sm" if size == "sm" else "") ~ (" " ~ class_ if class_ else "") -%}
+{%- if href -%}
+{%- set rest = {} %}{% for k, v in kwargs.items() if k != "disabled" %}{% set _ = rest.update({k: v}) %}{% endfor -%}
+<a class="{{ cls }}" {% if kwargs.get("disabled") %}role="link" aria-disabled="true"{% else %}href="{{ href }}"{% endif %}{{ attrs(rest) }}>
+  {%- if icon_name %}{{ icon(icon_name) }}{% endif %}{{ label }}</a>
+{%- else -%}
+<button class="{{ cls }}" type="{{ type }}"{{ attrs(kwargs) }}>
+  {%- if icon_name %}{{ icon(icon_name) }}{% endif %}{{ label }}</button>
+{%- endif -%}
+{%- endmacro %}
+
+{# tone: neutral | accent | teal | success | warning | danger | muted #}
+{% macro badge(label, tone="neutral") -%}
+<span class="badge {{ TONES.get(tone, 'tone-neutral') }}">{{ label }}</span>
+{%- endmacro %}
+
+{# A filter chip. active=True marks the selected chip. #}
+{% macro chip(label, href=None, active=False) -%}
+{%- if href -%}
+<a class="chip" href="{{ href }}"{% if active %} aria-current="true"{% endif %}>{{ label }}</a>
+{%- else -%}
+<button class="chip" type="button" aria-pressed="{{ 'true' if active else 'false' }}"{{ attrs(kwargs) }}>{{ label }}</button>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro verified_badge(company) -%}
+{%- if company and company.verified -%}
+<span class="verified">{{ icon("shield") }}Verified employer</span>
+{%- else -%}
+<span class="unverified">Verification pending</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% set STATUS_TONES = {
+  "submitted": "neutral", "viewed": "teal", "shortlisted": "accent", "interview": "accent",
+  "hired": "success", "rejected": "danger", "withdrawn": "muted",
+  "draft": "muted", "pending_review": "warning", "live": "success", "expired": "neutral",
+  "closed": "neutral", "pending": "warning", "approved": "success", "suspended": "danger",
+} %}
+{% set STATUS_LABELS = {"pending_review": "In review", "interview": "Interview"} %}
+
+{% macro status_pill(status) -%}
+<span class="badge {{ TONES[STATUS_TONES.get(status, 'neutral')] }}">{{ STATUS_LABELS.get(status) or (status or "")|replace("_", " ")|capitalize }}</span>
+{%- endmacro %}
+
+{% macro avatar(name, url=None, size=36) -%}
+<span class="avatar" style="width:{{ size }}px;height:{{ size }}px;font-size:{{ (size * 0.36)|round|int }}px"
+  {%- if not url %} role="img" aria-label="{{ name }}"{% endif %}>
+  {%- if url %}<img src="{{ url }}" alt="{{ name }}" width="{{ size }}" height="{{ size }}" loading="lazy">{% else %}{{ name|initials }}{% endif -%}
+</span>
+{%- endmacro %}
+
+{# action: optional {"label": ..., "href": ...} #}
+{% macro empty_state(title, text, action=None) -%}
+<div class="flex flex-col items-center rounded-card border border-dashed border-line bg-white px-6 py-12 text-center">
+  <span class="mb-4 grid h-12 w-12 place-items-center rounded-full bg-sand text-muted">{{ icon("inbox") }}</span>
+  <h3 class="text-lg font-bold">{{ title }}</h3>
+  <p class="mt-1 max-w-[42ch] text-muted">{{ text }}</p>
+  {%- if action %}<div class="mt-5">{{ button(action.label, href=action.href, variant=action.variant or "outline") }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{# items: list of {"key", "label", "href", "count" (optional)}; current: active key #}
+{% macro tabs(items, current, label="Sections") -%}
+<nav class="tabs-nav min-w-0 max-w-full" aria-label="{{ label }}">
+  {%- for item in items %}
+  <a href="{{ item.href }}"{% if item.key == current %} aria-current="page"{% endif %}>{{ item.label }}
+    {%- if item.count is not none and item.count is defined %} <span class="badge tone-neutral">{{ item.count }}</span>{% endif %}</a>
+  {%- endfor %}
+</nav>
+{%- endmacro %}
+
+{# Native <dialog> opened by Alpine. Escape closes it; focus returns to the trigger.
+   Body comes from {% call ui.modal(...) %}...{% endcall %}. #}
+{% macro modal(id, title, trigger=None, trigger_variant="outline") -%}
+<div x-data>
+  {%- if trigger %}<button type="button" class="btn {{ VARIANTS.get(trigger_variant, 'btn-outline') }}" aria-haspopup="dialog" aria-controls="{{ id }}" @click="$refs.dialog.showModal()">{{ trigger }}</button>{% endif %}
+  <dialog class="modal" id="{{ id }}" x-ref="dialog" aria-labelledby="{{ id }}-title">
+    <div class="flex items-center justify-between gap-4 border-b border-line py-2 pl-6 pr-2">
+      <h2 id="{{ id }}-title" class="text-lg font-bold">{{ title }}</h2>
+      <form method="dialog"><button class="icon-btn" aria-label="Close">{{ icon("x") }}</button></form>
+    </div>
+    <div class="p-6">{{ caller() if caller else "" }}</div>
+  </dialog>
+</div>
+{%- endmacro %}
+
+{% set FLASH = {
+  "success": ("tone-success", "check", "status"), "error": ("tone-danger", "alert", "alert"),
+  "warning": ("tone-warning", "alert", "status"), "info": ("tone-teal", "info", "status"),
+  "message": ("tone-teal", "info", "status"),
+} %}
+
+{# Shows flashed messages. Pass messages=[(category, text), ...] to show given ones. #}
+{% macro flash_messages(messages=None) -%}
+{%- set messages = messages if messages is not none else get_flashed_messages(with_categories=true) -%}
+{%- if messages %}
+<div class="grid gap-2">
+  {%- for category, text in messages %}
+  {%- set tone, ico, role = FLASH.get(category, FLASH["info"]) %}
+  <div class="flash {{ tone }}" role="{{ role }}" x-data="{ open: true }" x-show="open">
+    {{ icon(ico) }}<p class="flex-1">{{ text }}</p>
+    <button type="button" class="-my-2 -mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-white/60" aria-label="Dismiss" @click="open = false">{{ icon("x") }}</button>
+  </div>
+  {%- endfor %}
+</div>
+{%- endif %}
+{%- endmacro %}

@@ -26,6 +26,10 @@ def create_app(config: dict | None = None) -> Flask:
 
     csrf.init_app(app)
 
+    from app.filters import register_filters
+
+    register_filters(app)
+
     from app.services import init_services
 
     init_services(app)
@@ -33,4 +37,9 @@ def create_app(config: dict | None = None) -> Flask:
     from app.blueprints.home.routes import bp as home_bp
 
     app.register_blueprint(home_bp)
+
+    if app.config["MOCK"]:
+        from app.blueprints.dev import bp as dev_bp
+
+        app.register_blueprint(dev_bp)
     return app

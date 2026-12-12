@@ -2,6 +2,8 @@
 module.exports = {
   content: ["./app/templates/**/*.html"],
   theme: {
+    // md is 720px: below it is "phone" (Demo A breakpoint, bottom tab bar).
+    screens: { sm: "640px", md: "720px", lg: "1024px", xl: "1280px" },
     extend: {
       colors: {
         ink: "#1d1a16",
@@ -9,9 +11,13 @@ module.exports = {
         bg: "#fffdf9",
         sand: "#f7f1e8",
         line: "#e9e2d8",
-        accent: { DEFAULT: "#e4581b", dark: "#c4460f" },
-        teal: "#0f5b5c",
-        success: "#1f7a4d",
+        // accent fills icons and marks; text and button fills on white use
+        // accent.dark or deeper so white/accent text passes WCAG AA (4.5:1).
+        accent: { DEFAULT: "#e4581b", dark: "#c4460f", deep: "#a83a0b", soft: "#fdeee6" },
+        teal: { DEFAULT: "#0f5b5c", soft: "#e3f0ef" },
+        success: { DEFAULT: "#1f7a4d", soft: "#e8f4ee" },
+        warning: { DEFAULT: "#8a5a14", soft: "#fdf3e1" },
+        danger: { DEFAULT: "#b42318", deep: "#912018", soft: "#fdecea" },
       },
       fontFamily: {
         heading: ['"Bricolage Grotesque Variable"', "system-ui", "sans-serif"],

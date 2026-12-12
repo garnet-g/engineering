@@ -1,0 +1,29 @@
+{# SEO macros. Import with: {% import "components/seo.html" as seo %} #}
+
+{% set EMPLOYMENT_TYPES = {
+  "Full-time": "FULL_TIME", "Part-time": "PART_TIME", "Contract": "CONTRACTOR",
+  "Temporary": "TEMPORARY", "Internship": "INTERN", "Graduate": "FULL_TIME",
+} %}
+
+{# job: JobDetail. Google JobPosting structured data; tojson escapes <, > and &
+   so user text cannot close the script tag. #}
+{% macro jobposting_jsonld(job) -%}
+{%- set data = {
+  "@context": "https://schema.org/",
+  "@type": "JobPosting",
+  "title": job.title,
+  "description": job.description_html or job.title,
+  "datePosted": job.posted_at.isoformat() if job.posted_at else None,
+  "validThrough": job.expires_at.isoformat() if job.expires_at else None,
+  "employmentType": EMPLOYMENT_TYPES.get(job.type, "OTHER"),
+  "hiringOrganization": {"@type": "Organization", "name": job.company.name},
+  "jobLocation": {"@type": "Place", "address": {"@type": "PostalAddress", "addressLocality": job.location, "addressCountry": "KE"}},
+} -%}
+{%- if job.remote %}{% set _ = data.update({"jobLocationType": "TELECOMMUTE"}) %}{% endif -%}
+{%- if job.salary_min or job.salary_max %}
+{%- set _ = data.update({"baseSalary": {"@type": "MonetaryAmount", "currency": job.currency or "KES",
+  "value": {"@type": "QuantitativeValue", "minValue": job.salary_min, "maxValue": job.salary_max, "unitText": "MONTH"}}}) %}
+{%- endif -%}
+{%- set clean = {} %}{% for k, v in data.items() if v is not none %}{% set _ = clean.update({k: v}) %}{% endfor -%}
+<script type="application/ld+json">{{ clean|tojson }}</script>
+{%- endmacro %}
