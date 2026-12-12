@@ -26,6 +26,10 @@ def create_app(config: dict | None = None) -> Flask:
 
     csrf.init_app(app)
 
+    from app.services import init_services
+
+    init_services(app)
+
     from app.blueprints.home.routes import bp as home_bp
 
     app.register_blueprint(home_bp)
