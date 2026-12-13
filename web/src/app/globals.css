@@ -3,12 +3,83 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    font-size: 16px;
+    line-height: 1.5;
+  }
   :focus-visible {
     outline: 3px solid theme("colors.teal.DEFAULT");
     outline-offset: 2px;
   }
-  h1, h2, h3 {
+  h1, h2, h3, h4 {
     font-family: var(--font-heading), system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+@layer components {
+  /* Sprite icons inherit stroke from the outer <svg>; see components/ui/Icon.tsx. */
+  .icon {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* Blueprint-grid company tile (Demo A). Colours come from --c1/--c2 set inline. */
+  .tile {
+    position: relative;
+    overflow: hidden;
+    color: #fff;
+    background:
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.14) 0 1px, transparent 1px 22px),
+      repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.14) 0 1px, transparent 1px 22px),
+      linear-gradient(135deg, var(--c1, #0f5b5c), var(--c2, #3fa796));
+  }
+  .tile-lg {
+    background:
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.14) 0 1px, transparent 1px 28px),
+      repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.14) 0 1px, transparent 1px 28px),
+      linear-gradient(135deg, var(--c1, #0f5b5c), var(--c2, #3fa796));
+  }
+
+  /* One short page fade. "backwards", not "both": a finished fade must not leave a
+     transform that traps fixed overlays. */
+  .page-fade {
+    animation: page-in 0.3s ease backwards;
+  }
+
+  /* Native select chevron. */
+  .select-chevron {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1a16' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    background-size: 16px;
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 

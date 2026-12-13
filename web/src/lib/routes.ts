@@ -77,6 +77,7 @@ export const ROUTES = {
   // dev and errors
   "dev.index": "/dev",
   "dev.styleguide": "/dev/styleguide",
+  "dev.styleguide_shell": "/dev/styleguide/:shell",
   "errors.forbidden": "/forbidden",
 } as const satisfies Record<string, string>;
 
