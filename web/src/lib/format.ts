@@ -2,6 +2,12 @@ import type { ISODate, Money } from "@/contracts/core";
 
 const ZONE = "Africa/Nairobi";
 
+/** Parse an ISO string; one with a time but no offset is read as UTC (not server-local time). */
+function parseIso(iso: string): Date {
+  const naive = /[T ]\d{2}:\d{2}/.test(iso) && !/(Z|[+-]\d{2}(:?\d{2})?)$/i.test(iso.trim());
+  return new Date(naive ? iso.trim().replace(" ", "T") + "Z" : iso);
+}
+
 /** 72_500 -> "72.5k", 1_500_000 -> "1.5m", 999_999 -> "1m", 900 -> "900". */
 function compact(amount: number): string {
   const sign = amount < 0 ? "-" : "";
@@ -31,7 +37,7 @@ export function formatMoneyRange(min: Money | null, max: Money | null): string {
 
 /** A UTC instant shown as a calendar date in Africa/Nairobi: "13 Dec 2026". Invalid input gives "". */
 export function formatDate(iso: ISODate, style: "short" | "long" = "short"): string {
-  const d = new Date(iso);
+  const d = parseIso(iso);
   if (Number.isNaN(d.getTime())) return "";
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: ZONE,
@@ -49,7 +55,7 @@ function plural(n: number, unit: string): string {
 
 /** "just now", "5m ago", "4h ago", "2 days ago", "3 weeks ago", "2 months ago", "2 years ago". */
 export function timeAgo(iso: ISODate, now: Date): string {
-  const then = new Date(iso).getTime();
+  const then = parseIso(iso).getTime();
   if (Number.isNaN(then)) return "";
   const seconds = Math.floor((now.getTime() - then) / 1000);
   if (seconds < 60) return "just now";

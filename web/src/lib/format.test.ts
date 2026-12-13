@@ -40,6 +40,10 @@ describe("formatDate", () => {
     expect(formatDate("2026-12-01T21:30:00Z")).toBe("02 Dec 2026");
     expect(formatDate("2026-12-12T21:30:00Z", "long")).toBe("13 December 2026");
   });
+  it("reads an offset-less time as UTC", () => {
+    expect(formatDate("2026-12-12T21:30:00")).toBe("13 Dec 2026");
+    expect(formatDate("2026-12-12T21:30:00+03:00")).toBe("12 Dec 2026");
+  });
   it("tolerates garbage", () => {
     expect(formatDate("not a date")).toBe("");
   });
@@ -52,6 +56,10 @@ describe("timeAgo", () => {
     [60 * D, "2 months ago"], [800 * D, "2 years ago"],
   ])("%i ms", (delta, expected) => {
     expect(timeAgo(ago(delta), NOW)).toBe(expected);
+  });
+  it("reads an offset-less time as UTC", () => {
+    expect(timeAgo("2026-12-12T08:00:00", NOW)).toBe("4h ago");
+    expect(timeAgo("2026-12-12T08:00:00", NOW)).toBe(timeAgo("2026-12-12T08:00:00Z", NOW));
   });
   it("treats future times as just now", () => {
     expect(timeAgo(ago(-2 * H), NOW)).toBe("just now");

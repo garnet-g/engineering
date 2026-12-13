@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setMockCookies } from "../../test/next-mocks";
+import { MockAuthService } from "@/mock/services/auth";
 import { getServices } from "./index";
 
 afterEach(() => {
@@ -20,7 +21,22 @@ describe("getServices", () => {
   it("uses mock when SERVICES=mock", async () => {
     vi.stubEnv("SERVICES", "mock");
     setMockCookies({ dev_scenario: "empty_lists,bogus" });
-    await expect(getServices()).resolves.toBeTruthy();
+    expect((await getServices()).auth).toBeInstanceOf(MockAuthService);
+  });
+
+  it("uses mock in development when neither SERVICES nor MOCK is set", async () => {
+    vi.stubEnv("SERVICES", "");
+    vi.stubEnv("MOCK", "");
+    vi.stubEnv("NODE_ENV", "development");
+    expect((await getServices()).auth).toBeInstanceOf(MockAuthService);
+  });
+
+  it("production with neither set and no API_BASE_URL throws", async () => {
+    vi.stubEnv("SERVICES", "");
+    vi.stubEnv("MOCK", "");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("API_BASE_URL", "");
+    await expect(getServices()).rejects.toThrow("set MOCK=1 for mock data");
   });
 
   it("http mode without API_BASE_URL throws", async () => {

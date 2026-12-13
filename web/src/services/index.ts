@@ -9,14 +9,17 @@ import { parseScenarioCookie } from "@/mock/scenarios";
 function mode(): "mock" | "http" {
   const s = process.env.SERVICES;
   if (s === "mock" || s === "http") return s;
-  return process.env.MOCK === "1" ? "mock" : "http";
+  if (process.env.MOCK === "1" || process.env.NODE_ENV === "development") return "mock";
+  return "http";
 }
 
 async function scenarioCookie(): Promise<string | undefined> {
   try {
     return (await cookies()).get("dev_scenario")?.value;
-  } catch {
-    return undefined; // outside a request scope
+  } catch (e) {
+    // Only the outside-request-scope case is expected; Next control-flow errors must propagate.
+    if (e instanceof Error && /outside a request scope/i.test(e.message)) return undefined;
+    throw e;
   }
 }
 
@@ -26,7 +29,7 @@ export async function getServices(): Promise<Services> {
     return createMockServices({ flags: parseScenarioCookie(await scenarioCookie()), now: mockNow });
   }
   const baseUrl = process.env.API_BASE_URL;
-  if (!baseUrl) throw new Error("API_BASE_URL is required when SERVICES=http");
+  if (!baseUrl) throw new Error("API_BASE_URL is required when SERVICES=http (set MOCK=1 for mock data)");
   // The backend token comes from the sealed session once auth lands (Task 5).
   return createHttpServices({ baseUrl, token: null });
 }
