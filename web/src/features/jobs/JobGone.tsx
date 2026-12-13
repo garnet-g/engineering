@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import type { JobDetail } from "@/contracts/jobs";
 import { formatDate } from "@/lib/format";
 import { href } from "@/lib/routes";
+import { now } from "@/services";
 import { JobGrid } from "./JobListView";
 
 /**
@@ -27,7 +28,7 @@ export function JobGone({ job, signedIn = false }: { job: JobDetail | null; sign
             <b className="font-semibold text-ink">{job.title}</b> at {job.company.name} in {job.location} is no longer taking
             applications
             {/* A job closed early keeps a future expiry date: only a past one is a closing date. */}
-            {job.expiresAt && Date.parse(job.expiresAt) <= Date.now() ? `. It closed on ${formatDate(job.expiresAt)}` : ""}.
+            {job.expiresAt && Date.parse(job.expiresAt) <= now().getTime() ? `. It closed on ${formatDate(job.expiresAt)}` : ""}.
           </p>
         ) : (
           <p className="mt-3 text-muted">It may have been filled or taken down. There are plenty of other open roles.</p>

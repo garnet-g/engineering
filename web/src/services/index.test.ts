@@ -52,6 +52,17 @@ describe("getServices", () => {
   });
 });
 
+describe("now", () => {
+  it("follows MOCK_NOW in mock mode and ignores it in http mode", async () => {
+    const { now } = await import("./index");
+    vi.stubEnv("MOCK_NOW", "2030-01-01T00:00:00Z");
+    vi.stubEnv("SERVICES", "mock");
+    expect(now().toISOString()).toBe("2030-01-01T00:00:00.000Z");
+    vi.stubEnv("SERVICES", "http");
+    expect(now().getFullYear()).not.toBe(2030);
+  });
+});
+
 describe("isMockMode", () => {
   it("follows the same rule as getServices", async () => {
     const { isMockMode } = await import("./index");

@@ -155,21 +155,153 @@ describe("JobFiltersBar", () => {
     expect(router.push).toHaveBeenCalledWith("/jobs?q=civil+3d", { scroll: false });
   });
 
-  it("changing a select navigates at once and drops the page", async () => {
-    const { container } = renderBar({ page: 3 });
-    await act(async () => {
-      fireEvent.change(container.querySelector('select[name="location"]')!, { target: { value: "mombasa" } });
-    });
-    expect(router.push).toHaveBeenCalledWith("/jobs?location=mombasa", { scroll: false });
-  });
-
-  it("moves focus to results heading after navigation", async () => {
+  it("submitting moves focus to results heading after navigation", async () => {
     renderBar();
     await act(async () => {
-      fireEvent.click(screen.getByRole("radio", { name: "Electrical" }));
+      fireEvent.submit(screen.getByRole("search"));
+    });
+    expect(router.push).toHaveBeenCalledWith("/jobs", { scroll: false });
+    await waitFor(() => expect(document.activeElement).toHaveAttribute("id", "results-title"));
+  });
+
+  it("a pointer change of a select navigates at once, drops the page and keeps focus on the select", async () => {
+    const { container } = renderBar({ page: 3 });
+    const select = container.querySelector<HTMLSelectElement>('select[name="location"]')!;
+    select.focus();
+    await act(async () => {
+      fireEvent.pointerDown(select);
+      fireEvent.change(select, { target: { value: "mombasa" } });
+    });
+    expect(router.push).toHaveBeenCalledWith("/jobs?location=mombasa", { scroll: false });
+    expect(document.activeElement).toBe(select);
+  });
+
+  it("a pointer click on a chip navigates at once and keeps focus on the chip", async () => {
+    renderBar();
+    const radio = screen.getByRole("radio", { name: "Electrical" });
+    radio.focus();
+    await act(async () => {
+      fireEvent.pointerDown(radio);
+      fireEvent.click(radio);
     });
     expect(router.push).toHaveBeenCalledWith("/jobs?discipline=electrical", { scroll: false });
-    await waitFor(() => expect(document.activeElement).toHaveAttribute("id", "results-title"));
+    expect(document.activeElement).toBe(radio);
+  });
+
+  /** Arrow keys in a radio group: keydown, then the browser checks the next radio (click + change). */
+  async function arrowTo(name: string) {
+    const radio = screen.getByRole("radio", { name });
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+      radio.focus();
+      fireEvent.click(radio);
+    });
+    return radio;
+  }
+
+  it("ArrowRight in the chip group does not call router.push", async () => {
+    renderBar();
+    screen.getByRole("radio", { name: "All disciplines" }).focus();
+    await arrowTo("Civil");
+    await arrowTo("Electrical");
+    expect(router.push).not.toHaveBeenCalled();
+    expect(screen.getByRole("radio", { name: "Electrical" })).toBeChecked();
+  });
+
+  it("Enter on a chip applies the filter and keeps focus there", async () => {
+    renderBar();
+    screen.getByRole("radio", { name: "All disciplines" }).focus();
+    const civil = await arrowTo("Civil");
+    await act(async () => {
+      fireEvent.keyDown(civil, { key: "Enter" });
+    });
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith("/jobs?discipline=civil", { scroll: false });
+    expect(document.activeElement).toBe(civil);
+  });
+
+  it("Space on a chip applies the filter", async () => {
+    renderBar();
+    screen.getByRole("radio", { name: "All disciplines" }).focus();
+    const civil = await arrowTo("Civil");
+    await act(async () => {
+      fireEvent.keyUp(civil, { key: " " });
+    });
+    expect(router.push).toHaveBeenCalledWith("/jobs?discipline=civil", { scroll: false });
+  });
+
+  it("leaving the chip group applies the filter", async () => {
+    renderBar();
+    screen.getByRole("radio", { name: "All disciplines" }).focus();
+    const software = await arrowTo("Software");
+    const search = screen.getByRole("searchbox", { name: /search roles/i });
+    await act(async () => {
+      fireEvent.blur(software, { relatedTarget: search });
+    });
+    expect(router.push).toHaveBeenCalledWith("/jobs?discipline=software", { scroll: false });
+  });
+
+  it("a keyboard change of a select waits for Enter, then applies and keeps focus", async () => {
+    const { container } = renderBar();
+    const select = container.querySelector<HTMLSelectElement>('select[name="type"]')!;
+    select.focus();
+    await act(async () => {
+      fireEvent.keyDown(select, { key: "ArrowDown" });
+      fireEvent.change(select, { target: { value: "full-time" } });
+      fireEvent.keyDown(select, { key: "ArrowDown" });
+      fireEvent.change(select, { target: { value: "part-time" } });
+    });
+    expect(router.push).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.keyDown(select, { key: "Enter" });
+    });
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith("/jobs?type=part-time", { scroll: false });
+    expect(document.activeElement).toBe(select);
+  });
+
+  it("a keyboard change of a select applies when the select loses focus", async () => {
+    const { container } = renderBar();
+    const select = container.querySelector<HTMLSelectElement>('select[name="sort"]')!;
+    select.focus();
+    await act(async () => {
+      fireEvent.keyDown(select, { key: "ArrowDown" });
+      fireEvent.change(select, { target: { value: "salary" } });
+    });
+    expect(router.push).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.blur(select);
+    });
+    expect(router.push).toHaveBeenCalledWith("/jobs?sort=salary", { scroll: false });
+  });
+
+  it("tabbing through unchanged controls never navigates", async () => {
+    const { container } = renderBar();
+    const select = container.querySelector<HTMLSelectElement>('select[name="location"]')!;
+    await act(async () => {
+      fireEvent.keyDown(select, { key: "Tab" });
+      fireEvent.blur(select);
+    });
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("new filters from the URL update the controls without remounting them", () => {
+    const { container, rerender } = renderBar({ location: "nairobi" });
+    const select = container.querySelector<HTMLSelectElement>('select[name="location"]')!;
+    select.focus();
+    rerender(
+      <>
+        <JobFiltersBar filters={{ ...DEFAULT_FILTERS, location: "mombasa", discipline: "civil", q: "pump" }} />
+        <h1 id="results-title" tabIndex={-1}>
+          Engineering jobs
+        </h1>
+      </>,
+    );
+    expect(container.querySelector('select[name="location"]')).toBe(select);
+    expect(select).toHaveValue("mombasa");
+    expect(document.activeElement).toBe(select);
+    expect(screen.getByRole("radio", { name: "Civil" })).toBeChecked();
+    expect(screen.getByRole("searchbox", { name: /search roles/i })).toHaveValue("pump");
   });
 
   it("keeps the input value escaped text, never markup", () => {

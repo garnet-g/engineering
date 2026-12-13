@@ -15,6 +15,7 @@ import { JobPostingJsonLd } from "@/features/jobs/JobPostingJsonLd";
 import { SaveButton } from "@/features/jobs/SaveButton";
 import { formatDate, formatMoneyRange, timeAgo } from "@/lib/format";
 import { href } from "@/lib/routes";
+import { now } from "@/services";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -111,7 +112,7 @@ export default async function JobPage(props: Props) {
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Icon name="clock" className="!h-[18px] !w-[18px]" />
-              Posted <time dateTime={job.postedAt}>{timeAgo(job.postedAt, new Date())}</time>
+              Posted <time dateTime={job.postedAt}>{timeAgo(job.postedAt, now())}</time>
             </span>
           </p>
           <dl className="mt-5 flex flex-wrap gap-3 border-b border-line pb-6">

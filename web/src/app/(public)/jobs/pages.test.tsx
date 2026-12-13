@@ -261,6 +261,17 @@ describe("gone page", () => {
     expect(container).not.toHaveTextContent("It closed on");
   });
 
+  it("uses the mock clock for the closing date and the posted time", async () => {
+    // A frozen clock far from real time: only the mock clock makes these line up with the fixtures.
+    vi.stubEnv("MOCK_NOW", "2030-01-01T12:00:00Z");
+    resetStore();
+    const { container, unmount } = render(await GonePage(slugProps(EXPIRED_SLUG)));
+    expect(container).toHaveTextContent("It closed on 17 Dec 2029");
+    unmount();
+    render(await JobPage(slugProps(LIVE_SLUG)));
+    expect(screen.getByText("4h ago")).toBeInTheDocument();
+  });
+
   it("a removed job gets a plain gone page with no details", async () => {
     const { removedJobIds } = await import("@/mock/services/jobs");
     const job = jobsInStore(getStore()).find((j) => j.slug === LIVE_SLUG)!;

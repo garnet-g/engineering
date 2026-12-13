@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type ChangeEvent, type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { buttonClasses } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { CHIP } from "@/components/forms/Chip";
@@ -49,17 +49,35 @@ function formParams(form: HTMLFormElement): Record<string, string> {
   return out;
 }
 
+/** Selects and discipline chips: the controls that apply a filter without pressing Search. */
+function isInstant(t: EventTarget | null): t is HTMLSelectElement | HTMLInputElement {
+  return t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && t.type === "radio");
+}
+
 /**
  * Search box, discipline chips and the secondary filters (inline from md, a sheet below it).
- * A plain GET form to /jobs, so it works without JavaScript. With JavaScript, submitting or changing
- * a select or chip pushes a clean URL inside a transition (no full reload), the results are marked
- * aria-busy meanwhile, and focus moves to the results heading when the new results are in.
+ * A plain GET form to /jobs, so it works without JavaScript. With JavaScript it pushes a clean URL
+ * inside a transition (no full reload) and marks the results aria-busy meanwhile.
+ *
+ * When filters apply (WCAG 3.2.2, On Input):
+ * - Search (submit): at once; focus then moves to the results heading.
+ * - A chip or select changed with the pointer: at once; focus stays on that control.
+ * - Changed with the keyboard (arrow keys move a radio group and a closed select): nothing happens
+ *   until the user presses Enter (or Space on a chip), or leaves the select or the chip group.
+ *   Focus stays on the control; the live region announces the new count.
+ * - In the open mobile sheet nothing applies until "Show results".
  */
 export function JobFiltersBar({ filters }: { filters: JobFilters }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [navigations, setNavigations] = useState(0);
   const sheetOpen = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  /** The last input came from a pointer (mouse, touch, pen) rather than the keyboard. */
+  const pointer = useRef(false);
+  /** A keyboard change is waiting to be applied. */
+  const dirty = useRef(false);
+  const filtersKey = JSON.stringify(filters);
 
   useEffect(() => {
     document.getElementById(RESULTS_ID)?.setAttribute("aria-busy", String(pending));
@@ -69,33 +87,76 @@ export function JobFiltersBar({ filters }: { filters: JobFilters }) {
     if (navigations > 0) document.getElementById(RESULTS_TITLE_ID)?.focus();
   }, [navigations]);
 
-  function navigate(form: HTMLFormElement) {
+  // Show the filters now in force without remounting the form, so focus stays where it is.
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form) return;
+    const f = JSON.parse(filtersKey) as JobFilters;
+    const set = (name: string, value: string) => {
+      const el = form.elements.namedItem(name);
+      if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) el.value = value;
+    };
+    set("q", f.q);
+    set("location", f.location ?? "");
+    set("type", f.type ?? "");
+    set("salary_min", f.salaryMin === null ? "" : String(f.salaryMin));
+    set("posted_within", f.postedWithin === null ? "" : String(f.postedWithin));
+    set("sort", f.sort);
+    for (const radio of form.querySelectorAll<HTMLInputElement>('input[name="discipline"]')) {
+      radio.checked = radio.value === (f.discipline ?? "");
+    }
+    dirty.current = false;
+  }, [filtersKey]);
+
+  function navigate(form: HTMLFormElement, focusResults: boolean) {
+    dirty.current = false;
     const next = parseJobFilters(formParams(form));
     const url = href("jobs.list", {}, filtersToQuery(next, { page: null }));
     startTransition(() => {
-      setNavigations((n) => n + 1);
+      if (focusResults) setNavigations((n) => n + 1);
       router.push(url, { scroll: false });
     });
   }
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    navigate(e.currentTarget);
+    navigate(e.currentTarget, true);
   }
 
   function onChange(e: ChangeEvent<HTMLFormElement>) {
-    const t = e.target as HTMLElement;
-    const instant = t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && t.type === "radio");
-    // In the open sheet, changes wait for "Show results".
-    if (instant && !sheetOpen.current) navigate(e.currentTarget);
+    if (!isInstant(e.target) || sheetOpen.current) return;
+    if (pointer.current) navigate(e.currentTarget, false);
+    else dirty.current = true;
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
+    pointer.current = false;
+    if (e.key === "Enter" && isInstant(e.target) && !sheetOpen.current) {
+      e.preventDefault(); // not a submit: keep focus on the control
+      navigate(e.currentTarget, false);
+    }
+  }
+
+  function onKeyUp(e: KeyboardEvent<HTMLFormElement>) {
+    const t = e.target;
+    if (e.key === " " && t instanceof HTMLInputElement && t.type === "radio" && dirty.current && !sheetOpen.current) {
+      navigate(e.currentTarget, false);
+    }
+  }
+
+  function onBlur(e: FocusEvent<HTMLFormElement>) {
+    if (!dirty.current || sheetOpen.current || !isInstant(e.target)) return;
+    const next = e.relatedTarget;
+    // Moving between chips with the arrow keys is not leaving the group.
+    if (e.target instanceof HTMLInputElement && next instanceof HTMLInputElement && next.name === e.target.name) return;
+    navigate(e.currentTarget, false);
   }
 
   const salaryOther = filters.salaryMin !== null && !(SALARY_STEPS as readonly number[]).includes(filters.salaryMin);
 
   return (
     <form
-      // Remount on a new URL so every control shows the filters now in force.
-      key={JSON.stringify(filters)}
+      ref={formRef}
       id="job-filters"
       method="get"
       action={href("jobs.list")}
@@ -103,6 +164,10 @@ export function JobFiltersBar({ filters }: { filters: JobFilters }) {
       aria-label="Search and filter jobs"
       onSubmit={onSubmit}
       onChange={onChange}
+      onKeyDown={onKeyDown}
+      onKeyUp={onKeyUp}
+      onBlur={onBlur}
+      onPointerDown={() => (pointer.current = true)}
       className="pt-5 md:pt-6"
     >
       <div className="flex max-w-[640px] items-center gap-2 rounded-full border border-line bg-white py-1.5 pl-4 pr-1.5 shadow-card focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-teal">

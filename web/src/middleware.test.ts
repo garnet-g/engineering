@@ -2,9 +2,9 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXPIRED_SLUG, SCENARIO_EXPIRED_SLUG } from "@/mock/fixtures/jobs";
-import { jobsInStore, removedJobIds } from "@/mock/services/jobs";
+import { MockJobService, jobsInStore, removedJobIds } from "@/mock/services/jobs";
 import { getStore, resetStore } from "@/mock/store";
-import { config, middleware } from "./middleware";
+import { STATUS_TIMEOUT_MS, config, middleware } from "./middleware";
 
 const LIVE_SLUG = "electrical-design-engineer-savanna-grid";
 const req = (path: string, cookie?: string) =>
@@ -21,6 +21,7 @@ describe("middleware: gone jobs", () => {
   it("runs on the Node runtime for single-segment job paths", () => {
     expect(config.runtime).toBe("nodejs");
     expect(config.matcher).toContain("/jobs/:slug");
+    expect(config.matcher).toContain("/jobs/:slug/gone");
   });
 
   it("rewrites expired job with 410", async () => {
@@ -50,8 +51,8 @@ describe("middleware: gone jobs", () => {
     expect(res.status).toBe(410);
   });
 
-  it("ignores other paths: list, landing pages, gone page itself, apply", async () => {
-    for (const path of ["/jobs", "/jobs/discipline/civil", `/jobs/${EXPIRED_SLUG}/gone`, `/jobs/${EXPIRED_SLUG}/apply`, "/"]) {
+  it("ignores other paths: list, landing pages, apply", async () => {
+    for (const path of ["/jobs", "/jobs/discipline/civil", `/jobs/${EXPIRED_SLUG}/apply`, "/jobs/discipline/gone", "/"]) {
       expect(rewriteOf(await middleware(req(path)))).toBeNull();
     }
   });
@@ -74,6 +75,47 @@ describe("middleware: gone jobs", () => {
     expect((await middleware(req(`/jobs/${LIVE_SLUG}`))).status).toBe(200);
     removedJobIds(getStore()).add(job.id);
     expect((await middleware(req(`/jobs/${LIVE_SLUG}`))).status).toBe(410);
+  });
+});
+
+describe("middleware: direct visits to the gone route", () => {
+  it("answers 410 for a gone job", async () => {
+    const res = await middleware(req(`/jobs/${EXPIRED_SLUG}/gone`));
+    expect(res.status).toBe(410);
+    expect(rewriteOf(res)).toBe(`http://localhost:3000/jobs/${EXPIRED_SLUG}/gone`);
+  });
+
+  it("leaves a live or unknown job to the page (redirect or 404 there)", async () => {
+    for (const slug of [LIVE_SLUG, "no-such-role"]) {
+      const res = await middleware(req(`/jobs/${slug}/gone`));
+      expect(res.status).toBe(200);
+      expect(rewriteOf(res)).toBeNull();
+    }
+  });
+});
+
+describe("middleware: slow status lookup", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("passes the request through after the timeout", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(MockJobService.prototype, "status").mockReturnValue(new Promise(() => {}));
+    let settled: Response | undefined;
+    void middleware(req(`/jobs/${EXPIRED_SLUG}`)).then((r) => (settled = r));
+    await vi.advanceTimersByTimeAsync(STATUS_TIMEOUT_MS - 100);
+    expect(settled).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(settled?.status).toBe(200);
+    expect(rewriteOf(settled!)).toBeNull();
+  });
+
+  it("passes the request through when the lookup fails", async () => {
+    vi.spyOn(MockJobService.prototype, "status").mockRejectedValue(new Error("backend down"));
+    const res = await middleware(req(`/jobs/${EXPIRED_SLUG}`));
+    expect(res.status).toBe(200);
   });
 });
 

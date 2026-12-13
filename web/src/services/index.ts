@@ -22,6 +22,14 @@ export function isMockMode(): boolean {
   return servicesMode() === "mock";
 }
 
+/**
+ * The current time for pages: the mock clock in mock mode (MOCK_NOW freezes it, so fixture dates,
+ * "posted 2 days ago" and "closed on" agree), real time otherwise.
+ */
+export function now(): Date {
+  return isMockMode() ? mockNow() : new Date();
+}
+
 async function scenarioCookie(): Promise<string | undefined> {
   try {
     return (await cookies()).get("dev_scenario")?.value;
