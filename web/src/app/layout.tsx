@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { SkipLink } from "@/components/layout/SkipLink";
 import "./globals.css";
 
 const heading = localFont({
@@ -28,7 +29,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${heading.variable} ${body.variable}`}>
-      <body className="bg-bg font-body text-ink antialiased">{children}</body>
+      <body className="bg-bg font-body text-ink antialiased">
+        <SkipLink />
+        {children}
+      </body>
     </html>
   );
 }

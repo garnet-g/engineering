@@ -19,3 +19,15 @@ describe("home shell", () => {
     expect(screen.queryByText(/^new$/i)).toBeNull();
   });
 });
+
+describe("home accessibility", () => {
+  it("keeps a visible focus indicator on the search input", () => {
+    render(<Home />);
+    expect(screen.getByLabelText(/what/i).className).not.toContain("focus:outline-none");
+  });
+
+  it("has a main landmark that the skip link targets", () => {
+    const { container } = render(<Home />);
+    expect(container.querySelector("main#main")).not.toBeNull();
+  });
+});

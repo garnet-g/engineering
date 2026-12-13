@@ -30,7 +30,7 @@ export default function Home() {
         </div>
       </header>
 
-      <main>
+      <main id="main">
         <section className="bg-sand">
           <div className="mx-auto max-w-6xl px-5 py-12 md:py-20">
             <h1 className="max-w-3xl text-4xl font-bold leading-tight md:text-5xl">
@@ -50,7 +50,7 @@ export default function Home() {
                   name="q"
                   type="search"
                   placeholder="Role, skill or software, e.g. Civil 3D"
-                  className="min-h-6 bg-transparent text-base placeholder:text-muted focus:outline-none"
+                  className="min-h-6 bg-transparent text-base placeholder:text-muted"
                 />
               </label>
               <button

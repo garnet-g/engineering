@@ -1,9 +1,12 @@
 // Fails if client bundles (.next/static) contain server secrets or the demo password marker.
+// Usage: node scripts/check-secrets.mjs [staticDir]
+import nextEnv from "@next/env";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+nextEnv.loadEnvConfig(root, false, { info: () => {}, error: console.error });
 const dir = resolve(process.argv[2] ?? join(root, ".next", "static"));
 
 if (!existsSync(dir)) {
@@ -15,6 +18,7 @@ const needles = [["engineers-demo", "engineers-demo"]];
 for (const name of ["SESSION_SECRET", "API_BASE_URL"]) {
   const v = process.env[name];
   if (v && v.length >= 8) needles.push([`${name} value`, v]);
+  else console.log(`check-secrets: skipped: ${name} not set`);
 }
 
 const walk = (d) =>
