@@ -65,7 +65,7 @@ export function parseScenarios(cookie: string | undefined): Set<ScenarioFlag> {
 export async function demoUser(key: unknown): Promise<CurrentUser | null> {
   mockOnly();
   if (!isAccountKey(key)) throw new Error("Unknown account");
-  return createMockServices({ flags: new Set(), now: mockNow }).auth.getUser(DEMO_ACCOUNTS[key as AccountKey].user.id);
+  return createMockServices({ flags: new Set(), now: mockNow }).auth.getUser(DEMO_ACCOUNTS[key as AccountKey].user.id, null /* mock: no backend session */);
 }
 
 /**

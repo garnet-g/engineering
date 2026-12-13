@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setMockCookies } from "../../../test/next-mocks";
+import { sessionCookieFor } from "../../../test/session";
 import { MockJobService, jobsInStore } from "@/mock/services/jobs";
 import { getStore, resetStore } from "@/mock/store";
 import Home, { metadata } from "./page";
@@ -57,6 +58,15 @@ describe("home", () => {
   it("shows the 8 latest live jobs", async () => {
     render(await Home());
     expect(within(section("Latest jobs")).getAllByRole("article")).toHaveLength(8);
+  });
+
+  it("marks the signed-in engineer's saved jobs in Latest jobs", async () => {
+    const first = (await new MockJobService({ flags: new Set(), now: () => new Date() }).latest(8, "u-eng-wanjiru")).find((j) => !j.saved)!;
+    await new MockJobService({ flags: new Set(), now: () => new Date() }).toggleSaved("u-eng-wanjiru", first.id);
+    setMockCookies((await sessionCookieFor("engineer")).jar);
+    render(await Home());
+    const pressed = within(section("Latest jobs")).getAllByRole("button", { pressed: true });
+    expect(pressed.map((b) => b.getAttribute("aria-labelledby"))).toContainEqual(expect.stringContaining(`job-${first.id}-title`));
   });
 
   it("places link to location pages with counts from the data", async () => {

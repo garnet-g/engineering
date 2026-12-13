@@ -18,10 +18,17 @@ export interface AuthService {
 
   /**
    * The user with this id as `CurrentUser` (role, company, permissions, unread counts), or null
-   * when there is no such user or the account was closed or suspended (the session then ends).
-   * Called by the session layer for every request with a session.
+   * when there is no such user, the account was closed or suspended, or the backend session
+   * `sessionToken` (the sealed session's `sid`) was revoked or has expired; the session then ends.
+   * A null token is nobody. Called by the session layer for every request with a session.
    */
-  getUser(userId: string): Promise<CurrentUser | null>;
+  getUser(userId: string, sessionToken: string | null): Promise<CurrentUser | null>;
+
+  /**
+   * End the backend session `sessionToken` (sign-out). One that has already ended is not an error.
+   * Called by the signed-in user (logout); the cookie is cleared even when this fails.
+   */
+  logout(sessionToken: string): Promise<void>;
 }
 
 /**
@@ -49,8 +56,8 @@ export interface JobService {
    */
   status(slug: string): Promise<JobStatus | "removed" | null>;
 
-  /** The `n` most recently posted live jobs, newest first (none for n <= 0). Called by anyone. */
-  latest(n: number): Promise<JobSummary[]>;
+  /** The `n` most recently posted live jobs, newest first (none for n <= 0), `saved` set for `viewerId`. Called by anyone. */
+  latest(n: number, viewerId: string | null): Promise<JobSummary[]>;
 
   /** Every location with live jobs and its live job count, largest first, then by name. Called by anyone. */
   cityCounts(): Promise<CityCount[]>;

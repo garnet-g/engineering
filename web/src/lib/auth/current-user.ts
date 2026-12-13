@@ -6,9 +6,9 @@ import { getServices, type RequestCookies } from "@/services";
 import { getSession, readSession, SESSION_COOKIE, type SessionData } from "./session";
 
 /** The signed-in user for a session, re-read through AuthService so revocation applies at once. */
-export async function userForSession(services: Services, session: Pick<SessionData, "userId">): Promise<CurrentUser | null> {
+export async function userForSession(services: Services, session: Pick<SessionData, "userId" | "sid">): Promise<CurrentUser | null> {
   if (typeof session.userId !== "string" || !session.userId) return null;
-  return services.auth.getUser(session.userId);
+  return services.auth.getUser(session.userId, typeof session.sid === "string" && session.sid ? session.sid : null);
 }
 
 /**

@@ -58,6 +58,16 @@ test("log out from the account menu is a POST that ends the session", async ({ p
   await expect(page.getByRole("link", { name: "Log in" }).first()).toBeVisible();
 });
 
+test("log out with a session that already ended goes to login (logout is guarded)", async ({ page, context }) => {
+  await loginAs(page, "employer_owner");
+  await page.goto("/jobs?q=civil");
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await context.clearCookies();
+  await page.getByRole("button", { name: "Log out" }).click();
+  await page.waitForURL((url) => url.pathname === "/login");
+  expect(new URL(page.url()).searchParams.get("next")).toBe("/jobs?q=civil");
+});
+
 test("/dev switches between the five accounts and the header follows", async ({ page }) => {
   await page.goto("/dev");
   for (const [label, name] of [

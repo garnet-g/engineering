@@ -74,6 +74,7 @@ export class MockAuthService implements AuthService {
     return { status: twofa ? "needs_2fa" : "ok", userId };
   }
 
+  /** Mock sessions are in-process: the session token is not checked (a wiped or reset store ends them). */
   async getUser(userId: string): Promise<CurrentUser | null> {
     const user = typeof userId === "string" ? usersInStore(getStore()).get(userId) : undefined;
     if (!user) return null;
@@ -82,4 +83,7 @@ export class MockAuthService implements AuthService {
     if (this.ctx.flags.has("phone_unverified")) copy.phoneVerified = false;
     return copy;
   }
+
+  /** Nothing to revoke: the cookie is the whole mock session. */
+  async logout(): Promise<void> {}
 }

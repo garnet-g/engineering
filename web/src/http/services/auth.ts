@@ -11,12 +11,23 @@ export class HttpAuthService implements AuthService {
     return apiFetch("/auth/login", { method: "POST", body: { identifier, password }, baseUrl: this.cfg.baseUrl });
   }
 
-  async getUser(userId: string): Promise<CurrentUser | null> {
+  async getUser(userId: string, sessionToken: string | null): Promise<CurrentUser | null> {
+    if (!sessionToken) return null;
     try {
-      return await apiFetch(`/auth/users/${encodeURIComponent(userId)}`, { baseUrl: this.cfg.baseUrl, token: this.cfg.token ?? undefined });
+      // The user's own backend session token, so a revocation on the backend signs them out here.
+      return await apiFetch(`/auth/users/${encodeURIComponent(userId)}`, { baseUrl: this.cfg.baseUrl, token: sessionToken });
     } catch (e) {
-      // 404: no such user. 401: the backend session ended. Either way, nobody is signed in.
+      // 404: no such user. 401: the backend session was revoked or expired. Either way, nobody is signed in.
       if (e instanceof ApiError && (e.status === 404 || e.status === 401)) return null;
+      throw e;
+    }
+  }
+
+  async logout(sessionToken: string): Promise<void> {
+    try {
+      await apiFetch("/auth/logout", { method: "POST", baseUrl: this.cfg.baseUrl, token: sessionToken });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return; // already ended
       throw e;
     }
   }

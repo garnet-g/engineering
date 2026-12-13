@@ -161,12 +161,19 @@ describe("get and status", () => {
 
 describe("home data", () => {
   it("latest gives the newest live jobs", async () => {
-    const l = await svc().latest(8);
+    const l = await svc().latest(8, null);
     expect(l).toHaveLength(8);
     const times = l.map((j) => Date.parse(j.postedAt));
     expect([...times].sort((a, b) => b - a)).toEqual(times);
-    expect(await svc().latest(0)).toEqual([]);
-    expect(await svc().latest(-1)).toEqual([]);
+    expect(await svc().latest(0, null)).toEqual([]);
+    expect(await svc().latest(-1, null)).toEqual([]);
+  });
+
+  it("latest sets saved for the viewer only", async () => {
+    const first = (await svc().latest(8, "u-eng-wanjiru")).find((j) => !j.saved)!;
+    await svc().toggleSaved("u-eng-wanjiru", first.id);
+    expect((await svc().latest(8, "u-eng-wanjiru")).find((j) => j.id === first.id)?.saved).toBe(true);
+    expect((await svc().latest(8, null)).some((j) => j.saved)).toBe(false);
   });
 
   it("cityCounts counts live jobs per location, largest first", async () => {

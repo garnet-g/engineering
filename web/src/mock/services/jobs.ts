@@ -144,11 +144,13 @@ export class MockJobService implements JobService {
     return job ? statusOf(this.ctx, getStore(), job) : null;
   }
 
-  async latest(n: number): Promise<JobSummary[]> {
+  async latest(n: number, viewerId: string | null): Promise<JobSummary[]> {
     if (this.ctx.flags.has("empty_lists")) return [];
-    return liveJobs(this.ctx, getStore())
+    const s = getStore();
+    const saved = savedBy(s, viewerId);
+    return liveJobs(this.ctx, s)
       .slice(0, Math.max(0, n))
-      .map((j) => summary(j, new Set()));
+      .map((j) => summary(j, saved));
   }
 
   async cityCounts(): Promise<CityCount[]> {

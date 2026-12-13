@@ -70,6 +70,22 @@ test.describe("guards", () => {
     expect((await get(owner, `/jobs/${LIVE_SLUG}/apply`)).status()).toBe(403);
   });
 
+  test("a Next-Action header never skips the route rules", async () => {
+    const action = { "next-action": "x" };
+    const anonMe = await anon.get("/me", { maxRedirects: 0, headers: action });
+    expect(anonMe.status()).toBe(307);
+    expect(locationOf(anonMe).pathname).toBe("/login");
+    const engEmployer = await (await as("engineer")).get("/employer", { maxRedirects: 0, headers: action });
+    expect(engEmployer.status()).toBe(403);
+    expect(await engEmployer.text()).toContain("You do not have access to this page");
+    // A POST with the header (genuine action shape) on a guarded path: refused, with a redirect the
+    // action client follows, and no page content.
+    const post = await anon.post("/employer/jobs", { maxRedirects: 0, headers: { ...action, origin: BASE_URL }, data: "[]" });
+    expect(post.status()).toBe(401);
+    expect(post.headers()["x-action-redirect"]).toBe("/login?next=%2Femployer%2Fjobs;push");
+    expect(await post.text()).toBe("Sign in required");
+  });
+
   test("the right role passes the middleware (no page yet: 404, not 403 or login)", async () => {
     expect((await get(await as("engineer"), "/me")).status()).toBe(404);
     expect((await get(await as("employer_viewer"), "/employer")).status()).toBe(404);

@@ -3,7 +3,7 @@ import type { CurrentUser } from "@/contracts/auth";
 import { currentUserFromRequest } from "@/lib/auth/current-user";
 import { evaluate, matchRule, normalisePath, PATH_HEADER } from "@/lib/auth/rules";
 import { loginUrl, safeNext } from "@/lib/auth/safe-next";
-import { SESSION_COOKIE } from "@/lib/auth/session";
+import { readSession, SESSION_COOKIE, sessionOptions } from "@/lib/auth/session";
 import { isSameOrigin } from "@/lib/csrf";
 import { isMockMode } from "@/lib/mode";
 import { href, roleDashboard } from "@/lib/routes";
@@ -57,6 +57,32 @@ async function lookupUser(req: NextRequest): Promise<CurrentUser | null | "error
   }
 }
 
+/**
+ * A genuine Server Action call: a POST carrying Next's action header. Only the *form* of a refusal
+ * depends on this; the route rules run for every request whatever its headers say.
+ */
+function isServerAction(req: NextRequest): boolean {
+  return req.method.toUpperCase() === "POST" && req.headers.has("next-action");
+}
+
+/**
+ * A refusal an action call can follow. The client's action fetch cannot use a 3xx (fetch follows it
+ * and gets an HTML page), but it navigates to `x-action-redirect` when no RSC body comes back.
+ */
+function actionRedirect(path: string, status: number): NextResponse {
+  return new NextResponse(status === 401 ? "Sign in required" : "Forbidden", {
+    status,
+    headers: { "content-type": "text/plain; charset=utf-8", "x-action-redirect": `${path};push` },
+  });
+}
+
+/** A signed-in session whose user is gone (revoked, closed, suspended): drop the cookie. */
+async function clearStaleSession(req: NextRequest, res: NextResponse): Promise<void> {
+  const session = await readSession(req.cookies.get(SESSION_COOKIE)?.value);
+  if (!session.userId) return; // anonymous, or a pending (2FA) session that is still in use
+  res.cookies.set(SESSION_COOKIE, "", { ...sessionOptions().cookieOptions, maxAge: 0 });
+}
+
 /** Gone jobs answer 410 on `/jobs/<slug>` and on a direct visit to `/jobs/<slug>/gone`. */
 async function goneRewrite(req: NextRequest, forward: Headers): Promise<NextResponse | null> {
   const m = JOB_PATH.exec(req.nextUrl.pathname);
@@ -89,20 +115,27 @@ async function route(req: NextRequest, forward: Headers): Promise<NextResponse> 
   // 3. The 403 page answers 403 however it is reached.
   if (normalisePath(pathname) === href("errors.forbidden")) return rewrite(href("errors.forbidden"), 403);
 
-  // 4. Guarded areas. A Server Action is left to the guard inside it: the action is chosen by its id,
-  //    not the path it is posted to, and its redirect() reaches the client as a navigation (a
-  //    middleware redirect would hand the action's fetch an HTML page and it would fail).
-  const isAction = req.headers.has("next-action");
-  if (rule && !isAction) {
+  // 4. Guarded areas, for every request (a Next-Action header changes how a refusal looks, never
+  //    whether the rules run). A genuine action gets a refusal its client can follow; the action's
+  //    own guard checks again.
+  if (rule) {
     const user = await lookupUser(req);
     if (user !== "error") {
       const verdict = evaluate(rule.check, user, { mock: isMockMode() });
+      const action = isServerAction(req);
+      let res: NextResponse | null = null;
       if (verdict === "login") {
-        // 303 for a plain form POST, so the browser fetches the login page instead of re-posting to it.
-        return NextResponse.redirect(new URL(loginUrl(here), req.url), SAFE_METHODS.has(method) ? 307 : 303);
+        res = action
+          ? actionRedirect(loginUrl(here), 401)
+          : // 303 for a plain form POST, so the browser fetches the login page instead of re-posting to it.
+            NextResponse.redirect(new URL(loginUrl(here), req.url), SAFE_METHODS.has(method) ? 307 : 303);
+        await clearStaleSession(req, res);
+      } else if (verdict === "forbidden") {
+        res = action ? actionRedirect(href("errors.forbidden"), 403) : rewrite(href("errors.forbidden"), 403);
+      } else if (verdict === "notfound") {
+        res = rewrite(NOT_FOUND_PATH, 404);
       }
-      if (verdict === "forbidden") return rewrite(href("errors.forbidden"), 403);
-      if (verdict === "notfound") return rewrite(NOT_FOUND_PATH, 404);
+      if (res) return res;
     }
   }
 
@@ -112,6 +145,11 @@ async function route(req: NextRequest, forward: Headers): Promise<NextResponse> 
     if (user && user !== "error") {
       const dest = safeNext(req.nextUrl.searchParams.get("next"), roleDashboard(user.role));
       return NextResponse.redirect(new URL(dest, req.url), 307);
+    }
+    if (user === null) {
+      const res = NextResponse.next({ request: { headers: forward } });
+      await clearStaleSession(req, res);
+      return res;
     }
   }
 

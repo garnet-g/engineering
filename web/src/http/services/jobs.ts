@@ -37,7 +37,8 @@ export class HttpJobService implements JobService {
   }
 
   latest(n: number): Promise<JobSummary[]> {
-    return apiFetch(`/jobs/latest?n=${Math.max(0, Math.trunc(n))}`, { baseUrl: this.cfg.baseUrl });
+    // The backend sets `saved` from the session token (the viewer), as for search.
+    return apiFetch(`/jobs/latest?n=${Math.max(0, Math.trunc(n))}`, { baseUrl: this.cfg.baseUrl, token: this.cfg.token ?? undefined });
   }
 
   cityCounts(): Promise<CityCount[]> {

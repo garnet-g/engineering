@@ -9,7 +9,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { DEFAULT_FILTERS, DISCIPLINES, LOCATIONS, type Discipline } from "@/contracts/jobs";
 import { JobGrid } from "@/features/jobs/JobListView";
-import { currentViewer } from "@/features/jobs/list";
+import { currentViewer, currentViewerId } from "@/features/jobs/list";
 import { href } from "@/lib/routes";
 import { getServices } from "@/services";
 
@@ -54,7 +54,7 @@ export default async function Home() {
   const { jobs } = await getServices();
   const viewer = await currentViewer();
   const [latest, cities, hiring, byDiscipline] = await Promise.all([
-    jobs.latest(8),
+    jobs.latest(8, await currentViewerId()),
     jobs.cityCounts(),
     jobs.hiringCompanies(6),
     Promise.all(DISCIPLINE_LIST.map(([slug]) => jobs.search({ ...DEFAULT_FILTERS, discipline: slug }, null))),

@@ -15,6 +15,9 @@ export type Landing = { kind: "discipline" | "location"; slug: string };
 /** Who is looking, for the save hearts (read once per request). */
 export const currentViewer = cache(async (): Promise<Viewer> => viewerOf(await getCurrentUser()));
 
+/** The signed-in user's id or null, for services that set `saved` (read once per request). */
+export const currentViewerId = cache(async (): Promise<string | null> => (await getCurrentUser())?.id ?? null);
+
 /** One search per request even though metadata and the page both ask (keyed by the filters). */
 const searchByKey = cache(async (key: string): Promise<Page<JobSummary>> => {
   const user = await getCurrentUser();

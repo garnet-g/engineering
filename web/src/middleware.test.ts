@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXPIRED_SLUG, SCENARIO_EXPIRED_SLUG } from "@/mock/fixtures/jobs";
 import { MockJobService, jobsInStore, removedJobIds } from "@/mock/services/jobs";
 import { getStore, resetStore } from "@/mock/store";
-import { sessionCookieFor } from "../test/session";
+import { sealSession, sessionCookieFor } from "../test/session";
 import { DEMO_ACCOUNTS } from "@/mock/fixtures/users";
 import { usersInStore } from "@/mock/services/auth";
 import { STATUS_TIMEOUT_MS, config, middleware } from "./middleware";
@@ -182,11 +182,62 @@ describe("middleware: guarded areas", () => {
     expect(new URL(locationOf(res)!).pathname).toBe("/login");
   });
 
-  it("a Server Action request is left to the action's own guard (it redirects to login itself)", async () => {
-    const res = await middleware(authReq("/me/alerts", { method: "POST", headers: { origin: BASE, "next-action": "abc" } }));
-    expect(res.status).toBe(200);
+  it("a Next-Action header never skips the rules: anonymous GET /me with it still goes to login", async () => {
+    const res = await middleware(authReq("/me", { headers: { "next-action": "x" } }));
+    expect(res.status).toBe(307);
+    expect(locationOf(res)).toBe(`${BASE}/login?next=%2Fme`);
+  });
+
+  it("a Next-Action header never skips the rules: an engineer's GET /employer with it is still 403", async () => {
+    const { cookie } = await sessionCookieFor("engineer");
+    const res = await middleware(authReq("/employer", { cookie, headers: { "next-action": "x" } }));
+    expect(res.status).toBe(403);
+    expect(rewriteOf(res)).toBe(`${BASE}/forbidden`);
+  });
+
+  it("an anonymous Server Action POST on a guarded page is refused with an action redirect to login", async () => {
+    const res = await middleware(authReq("/me/alerts?tab=sms", { method: "POST", headers: { origin: BASE, "next-action": "abc" } }));
+    expect(res.status).toBe(401);
+    expect(res.headers.get("x-middleware-next")).toBeNull();
+    expect(res.headers.get("x-action-redirect")).toBe("/login?next=%2Fme%2Falerts%3Ftab%3Dsms;push");
+    expect(res.headers.get("content-type")).toMatch(/^text\/plain/);
     expect(locationOf(res)).toBeNull();
+  });
+
+  it("a Server Action POST by the wrong role on a guarded page is refused with an action redirect to /forbidden", async () => {
+    const { cookie } = await sessionCookieFor("engineer");
+    const res = await middleware(authReq("/employer/jobs", { method: "POST", cookie, headers: { origin: BASE, "next-action": "abc" } }));
+    expect(res.status).toBe(403);
+    expect(res.headers.get("x-middleware-next")).toBeNull();
+    expect(res.headers.get("x-action-redirect")).toBe("/forbidden;push");
+  });
+
+  it("a Server Action POST by the right role passes to the action", async () => {
+    const { cookie } = await sessionCookieFor("engineer");
+    const res = await middleware(authReq("/me/alerts", { method: "POST", cookie, headers: { origin: BASE, "next-action": "abc" } }));
+    expect(res.status).toBe(200);
     expect(res.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("a Server Action POST on a public page is left to the action's own guard", async () => {
+    const res = await middleware(authReq("/jobs?q=civil", { method: "POST", headers: { origin: BASE, "next-action": "abc" } }));
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("a session whose user is gone (revoked, closed) goes to login and the cookie is cleared", async () => {
+    const seal = await sealSession({ sid: "s-1", userId: "u-revoked", csrf: "c", issuedAt: Date.now() });
+    const res = await middleware(authReq("/me", { cookie: `ec_session=${seal}` }));
+    expect(new URL(locationOf(res)!).pathname).toBe("/login");
+    const set = res.headers.get("set-cookie") ?? "";
+    expect(set).toMatch(/ec_session=;/);
+    expect(set).toMatch(/Max-Age=0/i);
+  });
+
+  it("a pending (2FA) session is not cleared by a guarded visit", async () => {
+    const seal = await sealSession({ sid: "s-1", pendingUserId: DEMO_ACCOUNTS.admin.user.id, csrf: "c" });
+    const res = await middleware(authReq("/me", { cookie: `ec_session=${seal}` }));
+    expect(new URL(locationOf(res)!).pathname).toBe("/login");
+    expect(res.headers.get("set-cookie")).toBeNull();
   });
 
   it("middleware rewrites engineer on /employer to /forbidden with 403", async () => {
