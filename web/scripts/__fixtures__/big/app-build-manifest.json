@@ -1,0 +1,8 @@
+{
+ "pages": {
+  "/page": [
+   "static/chunks/a.js",
+   "static/chunks/a.js"
+  ]
+ }
+}
