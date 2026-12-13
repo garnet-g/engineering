@@ -6,11 +6,20 @@ import { createMockServices } from "@/mock";
 import { mockNow } from "@/mock/clock";
 import { parseScenarioCookie } from "@/mock/scenarios";
 
-function mode(): "mock" | "http" {
+/**
+ * Which services this process uses: SERVICES=mock|http wins; otherwise MOCK=1 or
+ * NODE_ENV=development means mock; anything else is http.
+ */
+export function servicesMode(): "mock" | "http" {
   const s = process.env.SERVICES;
   if (s === "mock" || s === "http") return s;
   if (process.env.MOCK === "1" || process.env.NODE_ENV === "development") return "mock";
   return "http";
+}
+
+/** True when mock services (and the /dev tools) are in use. The single gate for dev-only pages. */
+export function isMockMode(): boolean {
+  return servicesMode() === "mock";
 }
 
 async function scenarioCookie(): Promise<string | undefined> {
@@ -25,7 +34,7 @@ async function scenarioCookie(): Promise<string | undefined> {
 
 /** The services for this request: mock (in-process) or http (backend REST API). */
 export async function getServices(): Promise<Services> {
-  if (mode() === "mock") {
+  if (isMockMode()) {
     return createMockServices({ flags: parseScenarioCookie(await scenarioCookie()), now: mockNow });
   }
   const baseUrl = process.env.API_BASE_URL;

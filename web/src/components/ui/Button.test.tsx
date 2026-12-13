@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Button } from "./Button";
 
@@ -34,5 +34,24 @@ describe("Button", () => {
     const a = screen.getByText("Next").closest("a")!;
     expect(a).not.toHaveAttribute("href");
     expect(a).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("Button as a link forwards anchor props", () => {
+  it("keeps data-*, target, rel, aria-current, onClick and className", () => {
+    let clicked = 0;
+    render(
+      <Button href="/jobs" data-modal-close="" target="_blank" rel="noopener" aria-current="page" className="w-full" onClick={() => clicked++}>
+        Jobs
+      </Button>,
+    );
+    const a = screen.getByRole("link", { name: "Jobs" });
+    expect(a).toHaveAttribute("data-modal-close");
+    expect(a).toHaveAttribute("target", "_blank");
+    expect(a).toHaveAttribute("rel", "noopener");
+    expect(a).toHaveAttribute("aria-current", "page");
+    expect(a).toHaveClass("w-full", "min-h-11");
+    fireEvent.click(a);
+    expect(clicked).toBe(1);
   });
 });

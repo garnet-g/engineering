@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "@/contracts/auth";
 import { AdminShell } from "./AdminShell";
 import { AppShell } from "./AppShell";
@@ -159,5 +159,48 @@ describe("AdminShell", () => {
     const side = screen.getByRole("navigation", { name: "Account" });
     expect(within(side).getByRole("link", { name: "Moderation" })).toBeInTheDocument();
     expect(within(side).queryByRole("link", { name: "Users" })).toBeNull();
+  });
+});
+
+describe("AppShell skip target", () => {
+  it("puts the h1 inside main#main so the skip link lands on the title", () => {
+    const { container } = render(
+      <AppShell user={user()} nav={engineerNav(user())} title="Dashboard">
+        <p>body</p>
+      </AppShell>,
+    );
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1).toHaveTextContent("Dashboard");
+    expect(container.querySelector("main#main")!.contains(h1)).toBe(true);
+  });
+});
+
+describe("AdminShell environment label follows the services mode", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const admin = () => user({ role: "admin", permissions: ["verify"] });
+  const strip = () => screen.getByRole("note", { name: "Environment" });
+
+  it("plain development (MOCK unset) is Mock data", () => {
+    vi.stubEnv("SERVICES", "");
+    vi.stubEnv("MOCK", "");
+    vi.stubEnv("NODE_ENV", "development");
+    render(<AdminShell user={admin()} title="Admin">x</AdminShell>);
+    expect(strip()).toHaveTextContent("Mock data");
+  });
+
+  it("production without MOCK is Live", () => {
+    vi.stubEnv("SERVICES", "");
+    vi.stubEnv("MOCK", "");
+    vi.stubEnv("NODE_ENV", "production");
+    render(<AdminShell user={admin()} title="Admin">x</AdminShell>);
+    expect(strip()).toHaveTextContent("Live");
+  });
+
+  it("SERVICES=http wins over MOCK=1: Live", () => {
+    vi.stubEnv("SERVICES", "http");
+    vi.stubEnv("MOCK", "1");
+    render(<AdminShell user={admin()} title="Admin">x</AdminShell>);
+    expect(strip()).toHaveTextContent("Live");
+    expect(strip()).not.toHaveTextContent("Mock data");
   });
 });

@@ -29,8 +29,8 @@ type Props = {
 
 /**
  * Engineer and employer area (and, through AdminShell, admin): sidebar from lg (1024px), a top
- * bar with the page title, bell and account menu, and the tab bar below lg so 720-1023px keeps
- * navigation.
+ * bar with the bell and account menu, the page h1 first inside main (skip-link target), and the
+ * tab bar below lg so 720-1023px keeps navigation.
  */
 export function AppShell({ user, nav, title, actions, strip, dense = false, children }: Props) {
   if (!title.trim()) throw new Error("AppShell needs a non-empty title for the page h1");
@@ -46,7 +46,6 @@ export function AppShell({ user, nav, title, actions, strip, dense = false, chil
         <div className="min-w-0">
           <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-sand/90 px-4 backdrop-blur-[10px] sm:px-6">
             <Logo className="lg:hidden" nameClassName="hidden" />
-            <h1 className="min-w-0 truncate text-xl font-bold">{title}</h1>
             <div className="ml-auto flex items-center gap-1">
               {actions}
               {user.role === "engineer" && (
@@ -67,6 +66,8 @@ export function AppShell({ user, nav, title, actions, strip, dense = false, chil
             </div>
           </header>
           <main id="main" className={cx("page-fade mx-auto w-full max-w-[1120px] px-4 sm:px-6", dense ? "py-5 lg:py-6" : "py-6 lg:py-8")}>
+            {/* Inside main so the skip link lands on the page title. */}
+            <h1 className={cx("break-words font-bold", dense ? "mb-4 text-2xl" : "mb-5 text-2xl lg:text-[28px]")}>{title}</h1>
             {children}
           </main>
         </div>

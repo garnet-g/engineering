@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import type { CurrentUser } from "@/contracts/auth";
+import { isMockMode } from "@/services";
 import { AppShell } from "./AppShell";
 import { adminNav } from "./nav";
 
 /** Admin area: the app shell, denser, with an environment and role strip. Nav follows permissions. */
 export function AdminShell({ user, title, actions, children }: { user: CurrentUser; title: string; actions?: ReactNode; children: ReactNode }) {
-  const mock = process.env.MOCK === "1";
+  const mock = isMockMode();
   const strip = (
     <div role="note" aria-label="Environment" className="flex min-h-8 items-center gap-3 bg-ink px-4 text-xs font-semibold text-white sm:px-6">
       <span className="rounded-full bg-white/15 px-2 py-0.5">{mock ? "Mock data" : "Live"}</span>

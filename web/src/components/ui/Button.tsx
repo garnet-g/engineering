@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import { Icon, type IconName } from "./Icon";
 
@@ -26,39 +26,39 @@ export function buttonClasses(variant: ButtonVariant = "primary", size: "md" | "
   );
 }
 
-type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
-  variant?: ButtonVariant;
-  size?: "md" | "sm";
-  icon?: IconName;
-  /** Renders a link instead of a button. */
-  href?: string;
-  children: ReactNode;
-};
+type Common = { variant?: ButtonVariant; size?: "md" | "sm"; icon?: IconName; children: ReactNode };
+type AsButton = Common & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & { href?: undefined };
+/** With href: a link. Anchor attributes (target, rel, onClick, data-*, aria-*) are forwarded. */
+type AsLink = Common & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "children" | "href"> & { href: string; disabled?: boolean };
 
-export function Button({ variant = "primary", size = "md", icon, href, className, children, type, disabled, ...rest }: Props) {
-  const cls = buttonClasses(variant, size, className);
+export function Button(props: AsButton | AsLink) {
+  const cls = buttonClasses(props.variant ?? "primary", props.size ?? "md", props.className);
   const inner = (
     <>
-      {icon && <Icon name={icon} />}
-      {children}
+      {props.icon && <Icon name={props.icon} />}
+      {props.children}
     </>
   );
-  if (href !== undefined) {
+  if (props.href !== undefined) {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- strip non-anchor props
+    const { variant, size, icon, children, className, href, disabled, ...anchor } = props;
     if (disabled) {
       return (
-        <a role="link" aria-disabled="true" className={cls}>
+        <a role="link" aria-disabled="true" className={cls} id={anchor.id}>
           {inner}
         </a>
       );
     }
     return (
-      <Link href={href} className={cls} id={rest.id} aria-label={rest["aria-label"]}>
+      <Link href={href} {...anchor} className={cls}>
         {inner}
       </Link>
     );
   }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- strip non-button props
+  const { variant, size, icon, children, className, href, type, ...button } = props;
   return (
-    <button type={type ?? "button"} className={cls} disabled={disabled} {...rest}>
+    <button type={type ?? "button"} {...button} className={cls}>
       {inner}
     </button>
   );

@@ -32,6 +32,7 @@ import { Toast } from "@/components/ui/Toast";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { formError } from "@/contracts/core";
 import { href } from "@/lib/routes";
+import { isMockMode } from "@/services";
 import { sampleCompanies, sampleEngineers, sampleForm, sampleJobs, samplePages, samplePlans, sampleUsers } from "./samples";
 
 export const metadata: Metadata = { title: "Styleguide", robots: { index: false, follow: false } };
@@ -99,9 +100,9 @@ function SampleHeart({ id, saved }: { id: string; saved: boolean }) {
   );
 }
 
-/** Every component in each of its states. Mock builds only (MOCK=1); 404 otherwise. */
+/** Every component in each of its states. Mock mode only (see isMockMode); 404 otherwise. */
 export default function StyleguidePage() {
-  if (process.env.MOCK !== "1") notFound();
+  if (!isMockMode()) notFound();
   const tones: Tone[] = ["neutral", "accent", "teal", "success", "warning", "danger", "muted"];
 
   return (

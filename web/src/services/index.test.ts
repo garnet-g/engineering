@@ -51,3 +51,19 @@ describe("getServices", () => {
     expect(Object.keys(await getServices())).toHaveLength(10);
   });
 });
+
+describe("isMockMode", () => {
+  it("follows the same rule as getServices", async () => {
+    const { isMockMode } = await import("./index");
+    vi.stubEnv("SERVICES", "");
+    vi.stubEnv("MOCK", "");
+    vi.stubEnv("NODE_ENV", "development");
+    expect(isMockMode()).toBe(true);
+    vi.stubEnv("NODE_ENV", "production");
+    expect(isMockMode()).toBe(false);
+    vi.stubEnv("MOCK", "1");
+    expect(isMockMode()).toBe(true);
+    vi.stubEnv("SERVICES", "http");
+    expect(isMockMode()).toBe(false);
+  });
+});

@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { Toast } from "@/components/ui/Toast";
 import { href } from "@/lib/routes";
+import { isMockMode } from "@/services";
 import { sampleJobs, sampleUsers } from "../samples";
 
 export const metadata: Metadata = { title: "Styleguide: shells", robots: { index: false, follow: false } };
@@ -36,9 +37,9 @@ const back = (
   </Button>
 );
 
-/** Layout previews with sample users. Mock builds only (MOCK=1); 404 otherwise. */
+/** Layout previews with sample users. Mock mode only (see isMockMode); 404 otherwise. */
 export default async function ShellPreview({ params }: { params: Promise<{ shell: string }> }) {
-  if (process.env.MOCK !== "1") notFound();
+  if (!isMockMode()) notFound();
   const { shell } = await params;
   if (!(SHELLS as readonly string[]).includes(shell)) notFound();
 
