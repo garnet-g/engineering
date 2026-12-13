@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { isGone, loadJob, loadJobStatus } from "@/features/jobs/detail";
 import { JobGone } from "@/features/jobs/JobGone";
+import { currentViewer } from "@/features/jobs/list";
 import { href } from "@/lib/routes";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -27,5 +28,5 @@ export default async function GonePage({ params }: Props) {
   const [job, status] = await Promise.all([loadJob(slug), loadJobStatus(slug)]);
   if (status === "live") redirect(href("jobs.detail", { slug }));
   if (!isGone(status)) notFound();
-  return <JobGone job={job && isGone(job.status) ? job : null} />;
+  return <JobGone job={job && isGone(job.status) ? job : null} viewer={await currentViewer()} />;
 }

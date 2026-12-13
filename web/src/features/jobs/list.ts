@@ -5,14 +5,20 @@ import type { Page } from "@/contracts/core";
 import type { JobFilters, JobSummary } from "@/contracts/jobs";
 import { href } from "@/lib/routes";
 import { getServices } from "@/services";
+import { getCurrentUser } from "@/lib/auth/current-user";
 import { filtersToQuery, listHeading } from "./filters";
+import { viewerOf, type Viewer } from "./viewer";
 
 /** A discipline or location landing page: its own path, heading and intro. */
 export type Landing = { kind: "discipline" | "location"; slug: string };
 
+/** Who is looking, for the save hearts (read once per request). */
+export const currentViewer = cache(async (): Promise<Viewer> => viewerOf(await getCurrentUser()));
+
 /** One search per request even though metadata and the page both ask (keyed by the filters). */
 const searchByKey = cache(async (key: string): Promise<Page<JobSummary>> => {
-  return (await getServices()).jobs.search(JSON.parse(key) as JobFilters, null);
+  const user = await getCurrentUser();
+  return (await getServices()).jobs.search(JSON.parse(key) as JobFilters, user?.id ?? null);
 });
 
 export function searchJobs(f: JobFilters): Promise<Page<JobSummary>> {

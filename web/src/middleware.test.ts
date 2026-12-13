@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXPIRED_SLUG, SCENARIO_EXPIRED_SLUG } from "@/mock/fixtures/jobs";
 import { MockJobService, jobsInStore, removedJobIds } from "@/mock/services/jobs";
 import { getStore, resetStore } from "@/mock/store";
+import { sessionCookieFor } from "../test/session";
+import { DEMO_ACCOUNTS } from "@/mock/fixtures/users";
+import { usersInStore } from "@/mock/services/auth";
 import { STATUS_TIMEOUT_MS, config, middleware } from "./middleware";
 
 const LIVE_SLUG = "electrical-design-engineer-savanna-grid";
@@ -18,10 +21,8 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("middleware: gone jobs", () => {
-  it("runs on the Node runtime for single-segment job paths", () => {
+  it("runs on the Node runtime", () => {
     expect(config.runtime).toBe("nodejs");
-    expect(config.matcher).toContain("/jobs/:slug");
-    expect(config.matcher).toContain("/jobs/:slug/gone");
   });
 
   it("rewrites expired job with 410", async () => {
@@ -125,5 +126,233 @@ describe("store sharing (N3)", () => {
     vi.resetModules();
     const fresh = await import("@/mock/store");
     expect(fresh.getStore()).toBe(first);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Task 5: auth rules, /dev gate, caching headers, origin check
+// ---------------------------------------------------------------------------------------------
+
+const BASE = "http://localhost:3000";
+type ReqInit = { method?: string; cookie?: string; headers?: Record<string, string> };
+const authReq = (path: string, init: ReqInit = {}) =>
+  new NextRequest(`${BASE}${path}`, {
+    method: init.method ?? "GET",
+    headers: { host: "localhost:3000", ...(init.cookie ? { cookie: init.cookie } : {}), ...init.headers },
+  });
+const locationOf = (res: Response) => res.headers.get("location");
+
+describe("middleware: matcher", () => {
+  const pattern = new RegExp(`^${(config.matcher as string[]).find((m) => m.includes("(?!"))!}$`);
+  it.each(["/", "/me", "/employer/jobs", "/admin", "/dev", "/jobs/x", "/jobs/x/apply", "/login", "/forbidden", "/api/uploads/sign", "/sprite.svg"])(
+    "covers %s",
+    (path) => expect(pattern.test(path)).toBe(true),
+  );
+  it.each(["/_next/static/chunks/a.js", "/_next/image", "/fonts/x.woff2", "/favicon.ico", "/sw.js", "/manifest.webmanifest"])(
+    "skips %s",
+    (path) => expect(pattern.test(path)).toBe(false),
+  );
+});
+
+describe("middleware: guarded areas", () => {
+  it("middleware redirects anonymous /me to /login?next=%2Fme", async () => {
+    const res = await middleware(authReq("/me"));
+    expect(res.status).toBe(307);
+    expect(locationOf(res)).toBe(`${BASE}/login?next=%2Fme`);
+  });
+
+  it("keeps the query in next and never leaves the site", async () => {
+    const res = await middleware(authReq("/me/alerts?tab=sms&x=%2F%2Fevil.com"));
+    const loc = new URL(locationOf(res)!);
+    expect(loc.origin).toBe(BASE);
+    expect(loc.pathname).toBe("/login");
+    expect(loc.searchParams.get("next")).toBe("/me/alerts?tab=sms&x=%2F%2Fevil.com");
+  });
+
+  it("encoded, upper-case and doubled-slash paths are guarded too", async () => {
+    for (const path of ["/%6De", "/ME/saved", "/Admin", "/jobs/x/Apply"]) {
+      const res = await middleware(authReq(path));
+      expect(new URL(locationOf(res)!).pathname).toBe("/login");
+    }
+  });
+
+  it("a plain anonymous POST is redirected with 303 so the browser does not re-post", async () => {
+    const res = await middleware(authReq("/me/alerts", { method: "POST", headers: { origin: BASE } }));
+    expect(res.status).toBe(303);
+    expect(new URL(locationOf(res)!).pathname).toBe("/login");
+  });
+
+  it("a Server Action request is left to the action's own guard (it redirects to login itself)", async () => {
+    const res = await middleware(authReq("/me/alerts", { method: "POST", headers: { origin: BASE, "next-action": "abc" } }));
+    expect(res.status).toBe(200);
+    expect(locationOf(res)).toBeNull();
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("middleware rewrites engineer on /employer to /forbidden with 403", async () => {
+    const { cookie } = await sessionCookieFor("engineer");
+    const res = await middleware(authReq("/employer/jobs", { cookie }));
+    expect(res.status).toBe(403);
+    expect(rewriteOf(res)).toBe(`${BASE}/forbidden`);
+    expect(locationOf(res)).toBeNull();
+  });
+
+  it("signed-in users without the role get 403, never a login redirect", async () => {
+    for (const [account, path] of [
+      ["employer_owner", "/me"],
+      ["admin", "/employer"],
+      ["engineer", "/admin"],
+      ["employer_viewer", "/jobs/x/apply"],
+    ] as const) {
+      const { cookie } = await sessionCookieFor(account);
+      const res = await middleware(authReq(path, { cookie }));
+      expect(res.status, `${account} ${path}`).toBe(403);
+      expect(locationOf(res)).toBeNull();
+    }
+  });
+
+  it("middleware admin without verify gets 403 on /admin/verification", async () => {
+    usersInStore(getStore()).get(DEMO_ACCOUNTS.admin.user.id)!.permissions = ["audit"];
+    const { cookie } = await sessionCookieFor("admin");
+    expect((await middleware(authReq("/admin/verification", { cookie }))).status).toBe(403);
+    expect((await middleware(authReq("/admin/audit-log", { cookie }))).status).toBe(200);
+    expect((await middleware(authReq("/admin", { cookie }))).status).toBe(200);
+  });
+
+  it("allows the right role through", async () => {
+    for (const [account, path] of [
+      ["engineer", "/me/saved"],
+      ["employer_viewer", "/employer"],
+      ["admin", "/admin/verification"],
+      ["engineer", "/jobs/x/apply"],
+    ] as const) {
+      const { cookie } = await sessionCookieFor(account);
+      const res = await middleware(authReq(path, { cookie }));
+      expect(res.status, `${account} ${path}`).toBe(200);
+      expect(rewriteOf(res)).toBeNull();
+    }
+  });
+
+  it("a tampered session cookie is anonymous", async () => {
+    const res = await middleware(authReq("/me", { cookie: "ec_session=Fe26.2**garbage" }));
+    expect(new URL(locationOf(res)!).pathname).toBe("/login");
+  });
+
+  it("a session whose user lookup fails (server_error) is passed to the page, which fails closed", async () => {
+    const { cookie } = await sessionCookieFor("engineer");
+    const res = await middleware(authReq("/me", { cookie: `${cookie}; dev_scenario=server_error` }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("/forbidden visited directly answers 403", async () => {
+    const res = await middleware(authReq("/forbidden"));
+    expect(res.status).toBe(403);
+    expect(rewriteOf(res)).toBe(`${BASE}/forbidden`);
+  });
+});
+
+describe("middleware: /dev", () => {
+  it("middleware /dev is 404 without MOCK", async () => {
+    vi.stubEnv("SERVICES", "http");
+    vi.stubEnv("API_BASE_URL", "https://api.example.test");
+    for (const path of ["/dev", "/dev/styleguide", "/DEV"]) {
+      const res = await middleware(authReq(path));
+      expect(res.status, path).toBe(404);
+    }
+    const post = await middleware(authReq("/dev", { method: "POST", headers: { origin: BASE, "next-action": "x" } }));
+    expect(post.status).toBe(404);
+  });
+
+  it("/dev is open to anyone in mock mode", async () => {
+    expect((await middleware(authReq("/dev"))).status).toBe(200);
+  });
+});
+
+describe("middleware: signed-in users visiting /login", () => {
+  it("are sent to their dashboard", async () => {
+    for (const [account, dest] of [
+      ["engineer", "/me"],
+      ["employer_owner", "/employer"],
+      ["admin", "/admin"],
+    ] as const) {
+      const { cookie } = await sessionCookieFor(account);
+      const res = await middleware(authReq("/login", { cookie }));
+      expect(res.status).toBe(307);
+      expect(locationOf(res)).toBe(`${BASE}${dest}`);
+    }
+  });
+
+  it("follow a safe next, never a hostile one", async () => {
+    const { cookie } = await sessionCookieFor("engineer");
+    expect(locationOf(await middleware(authReq("/login?next=%2Fjobs%3Fq%3Da", { cookie })))).toBe(`${BASE}/jobs?q=a`);
+    for (const next of ["//evil.com", "https://evil.com", "/%2F%2Fevil.com", "/\\evil.com"]) {
+      const res = await middleware(authReq(`/login?next=${encodeURIComponent(next)}`, { cookie }));
+      expect(locationOf(res)).toBe(`${BASE}/me`);
+    }
+  });
+
+  it("anonymous visitors see the login page", async () => {
+    const res = await middleware(authReq("/login"));
+    expect(locationOf(res)).toBeNull();
+  });
+});
+
+describe("middleware: caching headers", () => {
+  it("middleware sets private no-store with session cookie", async () => {
+    const { cookie } = await sessionCookieFor("engineer");
+    for (const path of ["/", "/jobs", "/me", `/jobs/${EXPIRED_SLUG}`, "/employer"]) {
+      const res = await middleware(authReq(path, { cookie }));
+      expect(res.headers.get("cache-control"), path).toBe("private, no-store");
+      expect(res.headers.get("x-ec-public"), path).toBeNull();
+    }
+  });
+
+  it("even a dead or tampered session cookie gets private no-store", async () => {
+    const res = await middleware(authReq("/jobs", { cookie: "ec_session=junk" }));
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("marks responses without a session public", async () => {
+    for (const path of ["/", `/jobs/${LIVE_SLUG}`, `/jobs/${EXPIRED_SLUG}`, "/me"]) {
+      const res = await middleware(authReq(path));
+      expect(res.headers.get("x-ec-public"), path).toBe("1");
+      expect(res.headers.get("cache-control"), path).toBeNull();
+    }
+  });
+
+  it("410 rewrites keep working and carry the headers", async () => {
+    const { cookie } = await sessionCookieFor("engineer");
+    const res = await middleware(authReq(`/jobs/${EXPIRED_SLUG}`, { cookie }));
+    expect(res.status).toBe(410);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+  });
+});
+
+describe("middleware: request path header", () => {
+  it("passes the real path to pages and overwrites a client-supplied one", async () => {
+    const res = await middleware(authReq("/jobs?q=a", { headers: { "x-ec-path": "//evil.com" } }));
+    expect(res.headers.get("x-middleware-request-x-ec-path")).toBe("/jobs?q=a");
+  });
+});
+
+describe("middleware: origin check on unsafe methods", () => {
+  it.each(["POST", "PUT", "PATCH", "DELETE"])("%s from a foreign Origin is 403", async (method) => {
+    const res = await middleware(authReq("/jobs", { method, headers: { origin: "https://evil.com", "next-action": "abc" } }));
+    expect(res.status).toBe(403);
+  });
+
+  it("a POST with no Origin is 403", async () => {
+    expect((await middleware(authReq("/dev", { method: "POST", headers: { "next-action": "abc" } }))).status).toBe(403);
+  });
+
+  it("a same-origin POST goes through", async () => {
+    const res = await middleware(authReq("/jobs", { method: "POST", headers: { origin: BASE, "next-action": "abc" } }));
+    expect(res.status).toBe(200);
+  });
+
+  it("GET and HEAD are never checked", async () => {
+    expect((await middleware(authReq("/jobs", { headers: { origin: "https://evil.com" } }))).status).toBe(200);
+    expect((await middleware(authReq("/jobs", { method: "HEAD" }))).status).toBe(200);
   });
 });

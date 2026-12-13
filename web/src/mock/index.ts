@@ -14,7 +14,31 @@ import { MockUploadService } from "./services/uploads";
 
 export type MockContext = { flags: ReadonlySet<ScenarioFlag>; now: () => Date };
 
+/** Thrown by every mock service method under the `server_error` scenario. */
+export class ScenarioServerError extends Error {
+  constructor() {
+    super("Mock services are failing on purpose (server_error scenario)");
+    this.name = "ScenarioServerError";
+  }
+}
+
+/** A copy of `svc` whose every method rejects, so pages render their error state. */
+function failing<T extends object>(svc: T): T {
+  return new Proxy(svc, {
+    get(target, prop, receiver) {
+      const v = Reflect.get(target, prop, receiver);
+      return typeof v === "function" ? () => Promise.reject(new ScenarioServerError()) : v;
+    },
+  });
+}
+
 export function createMockServices(ctx: MockContext): Services {
+  const services = build(ctx);
+  if (!ctx.flags.has("server_error")) return services;
+  return Object.fromEntries(Object.entries(services).map(([k, v]) => [k, failing(v)])) as Services;
+}
+
+function build(ctx: MockContext): Services {
   return {
     auth: new MockAuthService(ctx),
     jobs: new MockJobService(ctx),

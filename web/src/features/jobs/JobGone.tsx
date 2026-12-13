@@ -6,12 +6,13 @@ import { formatDate } from "@/lib/format";
 import { href } from "@/lib/routes";
 import { now } from "@/services";
 import { JobGrid } from "./JobListView";
+import type { Viewer } from "./viewer";
 
 /**
  * A job that no longer takes applications (P05 gone, served with 410 by the middleware): what it
  * was, when it closed, and similar live roles. `job` is null when it was taken down: no details then.
  */
-export function JobGone({ job, signedIn = false }: { job: JobDetail | null; signedIn?: boolean }) {
+export function JobGone({ job, viewer = "anon" }: { job: JobDetail | null; viewer?: Viewer }) {
   const discipline = job?.discipline.toLowerCase();
   return (
     <div className="mx-auto w-full max-w-[1240px] px-4 pb-16 sm:px-6">
@@ -48,7 +49,7 @@ export function JobGone({ job, signedIn = false }: { job: JobDetail | null; sign
           <h2 id="similar-title" className="mb-[22px] text-2xl font-bold md:text-[30px]">
             Similar roles
           </h2>
-          <JobGrid jobs={job.similar} signedIn={signedIn} />
+          <JobGrid jobs={job.similar} viewer={viewer} />
         </section>
       )}
     </div>

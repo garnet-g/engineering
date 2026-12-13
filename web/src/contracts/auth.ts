@@ -17,3 +17,14 @@ export type CurrentUser = {
   unreadNotifications: number;
   unreadMessages: number;
 };
+
+/**
+ * Outcome of a sign-in attempt. `invalid` is deliberately generic (unknown account and wrong
+ * password look the same). `userId` is set for `ok` and `needs_2fa`; `retryAfter` (whole seconds)
+ * for `rate_limited`.
+ */
+export type AuthResult = {
+  status: "ok" | "needs_2fa" | "invalid" | "rate_limited";
+  userId?: string;
+  retryAfter?: number;
+};

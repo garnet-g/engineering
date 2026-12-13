@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { DISCIPLINES, type Discipline } from "@/contracts/jobs";
 import { parseJobFilters, type SearchParams } from "@/features/jobs/filters";
 import { JobListView } from "@/features/jobs/JobListView";
-import { listMetadata, searchJobs, type Landing } from "@/features/jobs/list";
+import { currentViewer, listMetadata, searchJobs, type Landing } from "@/features/jobs/list";
 
 type Props = { params: Promise<{ d: string }>; searchParams: Promise<SearchParams> };
 
@@ -31,5 +31,5 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 /** P03 discipline landing page, e.g. /jobs/discipline/civil. */
 export default async function DisciplinePage(props: Props) {
   const { discipline, filters, page, landing } = await load(props);
-  return <JobListView filters={filters} page={page} landing={landing} intro={INTROS[discipline]} />;
+  return <JobListView filters={filters} page={page} landing={landing} intro={INTROS[discipline]} viewer={await currentViewer()} />;
 }

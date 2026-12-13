@@ -9,6 +9,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { DEFAULT_FILTERS, DISCIPLINES, LOCATIONS, type Discipline } from "@/contracts/jobs";
 import { JobGrid } from "@/features/jobs/JobListView";
+import { currentViewer } from "@/features/jobs/list";
 import { href } from "@/lib/routes";
 import { getServices } from "@/services";
 
@@ -51,6 +52,7 @@ function Section({ id, title, link, children }: { id: string; title: string; lin
 /** P01 home: search, latest jobs, places, employers hiring and disciplines. Every number comes from the services. */
 export default async function Home() {
   const { jobs } = await getServices();
+  const viewer = await currentViewer();
   const [latest, cities, hiring, byDiscipline] = await Promise.all([
     jobs.latest(8),
     jobs.cityCounts(),
@@ -131,7 +133,7 @@ export default async function Home() {
 
         <Section id="latest-title" title="Latest jobs" link={{ label: "See all jobs", href: href("jobs.list") }}>
           {latest.length > 0 ? (
-            <JobGrid jobs={latest} signedIn={false} />
+            <JobGrid jobs={latest} viewer={viewer} />
           ) : (
             <EmptyState
               title="No open jobs right now"

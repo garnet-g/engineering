@@ -1,10 +1,28 @@
 /* eslint-disable @typescript-eslint/no-empty-object-type -- interfaces are intentionally empty until later tasks add methods */
 /* Service interfaces. Methods are added by later tasks; each gets a doc comment, a mock, an http
    implementation and a row in endpoints.ts. */
+import type { AuthResult, CurrentUser } from "./auth";
 import type { Page } from "./core";
 import type { CityCount, CompanyRef, JobDetail, JobFilters, JobStatus, JobSummary } from "./jobs";
 
-export interface AuthService {}
+/** Sign-in and the signed-in user. The session keeps only ids; the user is re-read on every request. */
+export interface AuthService {
+  /**
+   * Check a sign-in. `identifier` is an email address or phone number (trimmed, case-insensitive).
+   * Returns `ok` or `needs_2fa` with the user's id, `invalid` for an unknown account or wrong
+   * password (never saying which), or `rate_limited` with `retryAfter` seconds after 5 failed
+   * attempts for that identifier within 15 minutes (the lockout lasts 60 seconds). A successful
+   * sign-in clears the failures. Called by anyone (the login form).
+   */
+  authenticate(identifier: string, password: string): Promise<AuthResult>;
+
+  /**
+   * The user with this id as `CurrentUser` (role, company, permissions, unread counts), or null
+   * when there is no such user or the account was closed or suspended (the session then ends).
+   * Called by the session layer for every request with a session.
+   */
+  getUser(userId: string): Promise<CurrentUser | null>;
+}
 
 /**
  * Job search, job pages and saved jobs. "Live" means status `live`: only live jobs appear in search,

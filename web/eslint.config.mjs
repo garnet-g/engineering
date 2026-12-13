@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const compat = new FlatCompat({ baseDirectory: dirname(fileURLToPath(import.meta.url)) });
 
 const config = [
-  { ignores: [".next/**", "node_modules/**", "next-env.d.ts", "scripts/__fixtures__/**"] },
+  { ignores: [".next/**", ".next-e2e/**", "test-results/**", "playwright-report/**", "node_modules/**", "next-env.d.ts", "scripts/__fixtures__/**"] },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
   {
     // Pages, layouts, actions and components reach data only through getServices().

@@ -23,8 +23,13 @@ export function JobCard({ job, saveSlot }: { job: JobSummary; saveSlot?: ReactNo
             Verified
           </span>
         )}
-        {saveSlot && <div className="absolute right-1.5 top-1.5 z-10">{saveSlot}</div>}
       </div>
+      {/* Outside the moving tile: its transform would trap z-10 below the title link's full-card overlay. */}
+      {saveSlot && (
+        <div className="absolute right-1.5 top-1.5 z-10 transition-transform duration-200 group-focus-within:-translate-y-[3px] group-hover:-translate-y-[3px]">
+          {saveSlot}
+        </div>
+      )}
       <div className="px-0.5 pt-3">
         <h3 className="text-[17px] font-bold leading-tight">
           <Link

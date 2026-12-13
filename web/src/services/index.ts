@@ -5,22 +5,10 @@ import { createHttpServices } from "@/http";
 import { createMockServices } from "@/mock";
 import { mockNow } from "@/mock/clock";
 import { parseScenarioCookie } from "@/mock/scenarios";
+import { readSession, SESSION_COOKIE } from "@/lib/auth/session";
+import { isMockMode } from "@/lib/mode";
 
-/**
- * Which services this process uses: SERVICES=mock|http wins; otherwise MOCK=1 or
- * NODE_ENV=development means mock; anything else is http.
- */
-export function servicesMode(): "mock" | "http" {
-  const s = process.env.SERVICES;
-  if (s === "mock" || s === "http") return s;
-  if (process.env.MOCK === "1" || process.env.NODE_ENV === "development") return "mock";
-  return "http";
-}
-
-/** True when mock services (and the /dev tools) are in use. The single gate for dev-only pages. */
-export function isMockMode(): boolean {
-  return servicesMode() === "mock";
-}
+export { isMockMode, servicesMode } from "@/lib/mode";
 
 /**
  * The current time for pages: the mock clock in mock mode (MOCK_NOW freezes it, so fixture dates,
@@ -40,6 +28,22 @@ async function scenarioCookie(): Promise<string | undefined> {
   }
 }
 
+/** The backend session token (the sealed session's sid), or null when signed out. */
+async function backendToken(req?: { cookies: RequestCookies }): Promise<string | null> {
+  const raw = req ? req.cookies.get(SESSION_COOKIE)?.value : await sessionCookie();
+  if (!raw) return null;
+  return (await readSession(raw)).sid ?? null;
+}
+
+async function sessionCookie(): Promise<string | undefined> {
+  try {
+    return (await cookies()).get(SESSION_COOKIE)?.value;
+  } catch (e) {
+    if (e instanceof Error && /outside a request scope/i.test(e.message)) return undefined;
+    throw e;
+  }
+}
+
 /** Cookies as middleware sees them (NextRequest.cookies). */
 export type RequestCookies = { get(name: string): { value: string } | undefined };
 
@@ -53,10 +57,9 @@ export async function getServices(req?: { cookies: RequestCookies }): Promise<Se
     return createMockServices({ flags: parseScenarioCookie(scenario), now: mockNow });
   }
   // Reading the request's cookies keeps every page that uses services dynamic (rendered per request,
-  // never prerendered at build time with no backend). The backend token comes from the sealed
-  // session here once auth lands (Task 5).
+  // never prerendered at build time with no backend).
   if (!req) await scenarioCookie();
   const baseUrl = process.env.API_BASE_URL;
   if (!baseUrl) throw new Error("API_BASE_URL is required when SERVICES=http (set MOCK=1 for mock data)");
-  return createHttpServices({ baseUrl, token: null });
+  return createHttpServices({ baseUrl, token: await backendToken(req) });
 }

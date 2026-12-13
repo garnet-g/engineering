@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { LOCATIONS, type Location } from "@/contracts/jobs";
 import { parseJobFilters, type SearchParams } from "@/features/jobs/filters";
 import { JobListView } from "@/features/jobs/JobListView";
-import { listMetadata, searchJobs, type Landing } from "@/features/jobs/list";
+import { currentViewer, listMetadata, searchJobs, type Landing } from "@/features/jobs/list";
 
 type Props = { params: Promise<{ l: string }>; searchParams: Promise<SearchParams> };
 
@@ -28,5 +28,5 @@ export default async function LocationPage(props: Props) {
     location === "remote"
       ? "Roles you can do from anywhere, with employers in Kenya."
       : `Open roles with employers in and around ${LOCATIONS[location]}.`;
-  return <JobListView filters={filters} page={page} landing={landing} intro={intro} />;
+  return <JobListView filters={filters} page={page} landing={landing} intro={intro} viewer={await currentViewer()} />;
 }

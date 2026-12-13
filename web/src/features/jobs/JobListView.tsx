@@ -9,17 +9,18 @@ import { filtersToQuery, isFiltered, listHeading, RESULTS_ID, RESULTS_TITLE_ID }
 import { JobFiltersBar } from "./JobFiltersBar";
 import { ResultsAnnouncer } from "./ResultsAnnouncer";
 import { SaveButton } from "./SaveButton";
+import type { Viewer } from "./viewer";
 import { pageHref, type Landing } from "./list";
 
 export const JOB_GRID = "grid grid-cols-1 gap-x-[22px] gap-y-[26px] sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
-/** A grid of job cards with save hearts. */
-export function JobGrid({ jobs, signedIn }: { jobs: JobSummary[]; signedIn: boolean }) {
+/** A grid of job cards with save hearts (none for signed-in non-engineers). */
+export function JobGrid({ jobs, viewer }: { jobs: JobSummary[]; viewer: Viewer }) {
   return (
     <ul role="list" className={JOB_GRID}>
       {jobs.map((job) => (
         <li key={job.id}>
-          <JobCard job={job} saveSlot={<SaveButton job={job} signedIn={signedIn} />} />
+          <JobCard job={job} saveSlot={viewer === "other" ? undefined : <SaveButton job={job} viewer={viewer} />} />
         </li>
       ))}
     </ul>
@@ -32,11 +33,11 @@ type Props = {
   landing?: Landing;
   /** A line under the heading on landing pages. */
   intro?: string;
-  signedIn?: boolean;
+  viewer?: Viewer;
 };
 
 /** The job list: filter bar, heading with live count, results grid, pagination or an empty state. */
-export function JobListView({ filters, page, landing, intro, signedIn = false }: Props) {
+export function JobListView({ filters, page, landing, intro, viewer = "anon" }: Props) {
   const pages = pageCount(page);
   return (
     <div className="mx-auto w-full max-w-[1240px] px-4 pb-16 sm:px-6">
@@ -53,7 +54,7 @@ export function JobListView({ filters, page, landing, intro, signedIn = false }:
       <div id={RESULTS_ID} aria-busy="false" className="transition-opacity duration-150 aria-busy:opacity-60">
         {page.items.length > 0 ? (
           <>
-            <JobGrid jobs={page.items} signedIn={signedIn} />
+            <JobGrid jobs={page.items} viewer={viewer} />
             <Pagination page={page} hrefFor={(n) => pageHref(filters, n, landing)} />
           </>
         ) : isFiltered(filters) ? (

@@ -5,13 +5,14 @@ import type { Role } from "@/contracts/auth";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { Menu } from "@/components/ui/Menu";
+import { logoutAction } from "@/features/auth/actions";
 import { href, roleDashboard } from "@/lib/routes";
 
 type Props = { name: string; role: Role; avatarUrl: string | null; align?: "start" | "end" };
 
 /**
  * Avatar button and account menu. The button's only accessible name is "Account menu" (the
- * avatar is decorative); the user's name is the first line inside. Logout is a POST.
+ * avatar is decorative); the user's name is the first line inside. Logout is a Server Action form (POST).
  */
 export function AccountMenu({ name, role, avatarUrl, align = "end" }: Props) {
   const settings =
@@ -43,7 +44,7 @@ export function AccountMenu({ name, role, avatarUrl, align = "end" }: Props) {
           Settings
         </Link>
       )}
-      <form method="post" action={href("auth.logout")} className="mt-1 border-t border-line pt-1">
+      <form action={logoutAction} className="mt-1 border-t border-line pt-1">
         <button type="submit">
           <Icon name="logout" />
           Log out

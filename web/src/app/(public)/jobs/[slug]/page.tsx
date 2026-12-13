@@ -11,6 +11,7 @@ import type { JobDetail } from "@/contracts/jobs";
 import { isGone, loadJob } from "@/features/jobs/detail";
 import { JobGone } from "@/features/jobs/JobGone";
 import { JobGrid } from "@/features/jobs/JobListView";
+import { currentViewer } from "@/features/jobs/list";
 import { JobPostingJsonLd } from "@/features/jobs/JobPostingJsonLd";
 import { SaveButton } from "@/features/jobs/SaveButton";
 import { formatDate, formatMoneyRange, timeAgo } from "@/lib/format";
@@ -76,9 +77,9 @@ function Ticks({ items }: { items: string[] }) {
 /** P04 job detail. Expired and closed jobs are normally answered by the middleware (410, gone page). */
 export default async function JobPage(props: Props) {
   const job = await jobOr404(props);
-  const signedIn = false; // the session arrives in Task 5
+  const viewer = await currentViewer();
   // Reached without the middleware (matcher gap): still never offer to apply to a gone job.
-  if (isGone(job.status)) return <JobGone job={job} signedIn={signedIn} />;
+  if (isGone(job.status)) return <JobGone job={job} viewer={viewer} />;
   if (job.status !== "live") notFound();
 
   const co = job.company;
@@ -167,7 +168,7 @@ export default async function JobPage(props: Props) {
             <Button href={href("jobs.apply", { slug: job.slug })} className="w-full py-3.5">
               Apply with your profile
             </Button>
-            <SaveButton job={job} signedIn={signedIn} variant="button" />
+            <SaveButton job={job} viewer={viewer} variant="button" />
           </div>
           <hr className="my-5 border-line" />
           <div className="flex items-center gap-3">
@@ -208,7 +209,7 @@ export default async function JobPage(props: Props) {
               {`More ${job.discipline.toLowerCase()} roles`}
             </Link>
           </div>
-          <JobGrid jobs={job.similar} signedIn={signedIn} />
+          <JobGrid jobs={job.similar} viewer={viewer} />
         </section>
       )}
       <JobPostingJsonLd job={job} />

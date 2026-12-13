@@ -1,5 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { href } from "@/lib/routes";
+import type { CurrentUser } from "@/contracts/auth";
+import { currentUserFromRequest } from "@/lib/auth/current-user";
+import { evaluate, matchRule, normalisePath, PATH_HEADER } from "@/lib/auth/rules";
+import { loginUrl, safeNext } from "@/lib/auth/safe-next";
+import { SESSION_COOKIE } from "@/lib/auth/session";
+import { isSameOrigin } from "@/lib/csrf";
+import { isMockMode } from "@/lib/mode";
+import { href, roleDashboard } from "@/lib/routes";
 import { getServices } from "@/services";
 
 const GONE = new Set(["expired", "closed", "removed"]);
@@ -8,6 +15,9 @@ const JOB_PATH = /^\/jobs\/([^/]+)(\/gone)?\/?$/;
 const MAX_SLUG = 200;
 /** How long the status lookup may take before the request goes through unchanged. */
 export const STATUS_TIMEOUT_MS = 1500;
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+// A path that no page answers: rewriting there renders the not-found page with 404.
+const NOT_FOUND_PATH = "/_not-found";
 
 function decodeSlug(raw: string): string | null {
   try {
@@ -36,24 +46,102 @@ async function lookupStatus(req: NextRequest, slug: string): Promise<string | nu
 }
 
 /**
- * Gone jobs answer 410: `/jobs/<slug>` for an expired, closed or removed job is rewritten to
- * `/jobs/<slug>/gone` with status 410 (App Router pages cannot set a status themselves), and a
- * direct visit to `/jobs/<slug>/gone` gets the same 410. Runs on the Node runtime so the mock store
- * it reads is the one pages render from.
+ * The signed-in user, null when anonymous, or "error" when the lookup failed (backend down, the
+ * server_error scenario). On error the request goes on to the page, whose own guard fails closed.
  */
-export async function middleware(req: NextRequest): Promise<NextResponse> {
+async function lookupUser(req: NextRequest): Promise<CurrentUser | null | "error"> {
+  try {
+    return await currentUserFromRequest(req);
+  } catch {
+    return "error";
+  }
+}
+
+/** Gone jobs answer 410 on `/jobs/<slug>` and on a direct visit to `/jobs/<slug>/gone`. */
+async function goneRewrite(req: NextRequest, forward: Headers): Promise<NextResponse | null> {
   const m = JOB_PATH.exec(req.nextUrl.pathname);
   const slug = m ? decodeSlug(m[1]!) : null;
-  if (slug && slug.length <= MAX_SLUG) {
-    const status = await lookupStatus(req, slug);
-    if (status && GONE.has(status)) {
-      return NextResponse.rewrite(new URL(href("jobs.gone", { slug }), req.url), { status: 410 });
+  if (!slug || slug.length > MAX_SLUG) return null;
+  const status = await lookupStatus(req, slug);
+  if (!status || !GONE.has(status)) return null;
+  return NextResponse.rewrite(new URL(href("jobs.gone", { slug }), req.url), { status: 410, request: { headers: forward } });
+}
+
+async function route(req: NextRequest, forward: Headers): Promise<NextResponse> {
+  const { pathname, search } = req.nextUrl;
+  const method = req.method.toUpperCase();
+  const here = pathname + search;
+  const rewrite = (path: string, status: number) =>
+    NextResponse.rewrite(new URL(path, req.url), { status, request: { headers: forward } });
+
+  // 1. Unsafe methods must come from this site (Server Actions and route handlers alike). Next's own
+  //    action check lets a request with no Origin through and answers a mismatch with a 500.
+  if (!SAFE_METHODS.has(method) && !isSameOrigin(req)) {
+    return new NextResponse("Cross-origin request refused", { status: 403, headers: { "content-type": "text/plain" } });
+  }
+
+  // 2. /dev exists only with mock services; everything below it is 404 otherwise.
+  const rule = matchRule(pathname);
+  if (rule?.check.kind === "mock") {
+    return isMockMode() ? NextResponse.next({ request: { headers: forward } }) : rewrite(NOT_FOUND_PATH, 404);
+  }
+
+  // 3. The 403 page answers 403 however it is reached.
+  if (normalisePath(pathname) === href("errors.forbidden")) return rewrite(href("errors.forbidden"), 403);
+
+  // 4. Guarded areas. A Server Action is left to the guard inside it: the action is chosen by its id,
+  //    not the path it is posted to, and its redirect() reaches the client as a navigation (a
+  //    middleware redirect would hand the action's fetch an HTML page and it would fail).
+  const isAction = req.headers.has("next-action");
+  if (rule && !isAction) {
+    const user = await lookupUser(req);
+    if (user !== "error") {
+      const verdict = evaluate(rule.check, user, { mock: isMockMode() });
+      if (verdict === "login") {
+        // 303 for a plain form POST, so the browser fetches the login page instead of re-posting to it.
+        return NextResponse.redirect(new URL(loginUrl(here), req.url), SAFE_METHODS.has(method) ? 307 : 303);
+      }
+      if (verdict === "forbidden") return rewrite(href("errors.forbidden"), 403);
+      if (verdict === "notfound") return rewrite(NOT_FOUND_PATH, 404);
     }
   }
-  return NextResponse.next();
+
+  // 5. A signed-in user visiting /login goes to `next` (if safe) or their dashboard.
+  if (normalisePath(pathname) === href("auth.login") && method === "GET" && req.cookies.has(SESSION_COOKIE)) {
+    const user = await lookupUser(req);
+    if (user && user !== "error") {
+      const dest = safeNext(req.nextUrl.searchParams.get("next"), roleDashboard(user.role));
+      return NextResponse.redirect(new URL(dest, req.url), 307);
+    }
+  }
+
+  // 6. Gone jobs: 410.
+  return (await goneRewrite(req, forward)) ?? NextResponse.next({ request: { headers: forward } });
+}
+
+/**
+ * First gate for every page and route (Node runtime, so it reads the same mock store and session
+ * secret as render). In order: the origin check on unsafe methods, the /dev gate, the 403 page,
+ * ROUTE_RULES (anonymous: login with a safeNext'd `next`; wrong role: 403 rewrite), signed-in
+ * visits to /login, and the 410 rewrite for gone jobs. Every response to a request carrying
+ * `ec_session` is `Cache-Control: private, no-store`; without it, `x-ec-public: 1` (the service
+ * worker caches only those). Pages, layouts and actions check again (guards.ts).
+ */
+export async function middleware(req: NextRequest): Promise<NextResponse> {
+  const forward = new Headers(req.headers);
+  forward.set(PATH_HEADER, req.nextUrl.pathname + req.nextUrl.search);
+  const res = await route(req, forward);
+  if (req.cookies.has(SESSION_COOKIE)) {
+    res.headers.set("Cache-Control", "private, no-store");
+    res.headers.delete("x-ec-public");
+  } else {
+    res.headers.set("x-ec-public", "1");
+  }
+  return res;
 }
 
 export const config = {
-  matcher: ["/jobs/:slug", "/jobs/:slug/gone"],
+  // Everything except build assets, fonts and the root files the service worker and browser fetch.
+  matcher: ["/((?!_next/static|_next/image|fonts/|favicon\\.ico|sw\\.js|manifest\\.webmanifest).*)"],
   runtime: "nodejs",
 };

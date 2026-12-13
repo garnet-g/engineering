@@ -6,6 +6,9 @@ import { JobFiltersBar } from "./JobFiltersBar";
 import { JobPostingJsonLd } from "./JobPostingJsonLd";
 import { ResultsAnnouncer } from "./ResultsAnnouncer";
 import { SaveButton } from "./SaveButton";
+import { toggleSavedAction } from "./actions";
+
+vi.mock("./actions", () => ({ toggleSavedAction: vi.fn() }));
 
 const router = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn(), back: vi.fn(), forward: vi.fn() };
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<typeof import("next/navigation")>()), useRouter: () => router }));
@@ -93,7 +96,7 @@ describe("ResultsAnnouncer", () => {
 
 describe("SaveButton", () => {
   it("anonymous renders a link to login with next set to the job", () => {
-    render(<SaveButton job={JOB} signedIn={false} />);
+    render(<SaveButton job={JOB} viewer="anon" />);
     const link = screen.getByRole("link");
     expect(link).toHaveAttribute("href", `/login?next=%2Fjobs%2F${JOB.slug}`);
   });
@@ -102,7 +105,7 @@ describe("SaveButton", () => {
     render(
       <>
         <span id={`job-${JOB.id}-title`}>{JOB.title}</span>
-        <SaveButton job={JOB} signedIn={false} />
+        <SaveButton job={JOB} viewer="anon" />
       </>,
     );
     const link = screen.getByRole("link", { name: `Save ${JOB.title}` });
@@ -111,13 +114,45 @@ describe("SaveButton", () => {
   });
 
   it("button variant reads Save for later", () => {
-    render(<SaveButton job={JOB} signedIn={false} variant="button" />);
+    render(<SaveButton job={JOB} viewer="anon" variant="button" />);
     expect(screen.getByRole("link", { name: /Save for later/ })).toBeInTheDocument();
   });
 
   it("signed in shows the saved state", () => {
-    render(<SaveButton job={{ ...JOB, saved: true }} signedIn variant="button" />);
+    render(<SaveButton job={{ ...JOB, saved: true }} viewer="engineer" variant="button" />);
     expect(screen.getByRole("button", { name: /Saved/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("other signed-in roles get no save control", () => {
+    const { container } = render(<SaveButton job={JOB} viewer="other" />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("engineer: shows the new state at once, then keeps the server's answer", async () => {
+    let resolve!: (v: { saved: boolean }) => void;
+    vi.mocked(toggleSavedAction).mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    render(
+      <>
+        <span id={`job-${JOB.id}-title`}>{JOB.title}</span>
+        <SaveButton job={{ ...JOB, saved: false }} viewer="engineer" />
+      </>,
+    );
+    const heart = screen.getByRole("button", { name: `Save ${JOB.title}` });
+    expect(heart).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(heart);
+    await waitFor(() => expect(heart).toHaveAttribute("aria-pressed", "true"));
+    expect(toggleSavedAction).toHaveBeenCalledWith(JOB.id);
+    await act(async () => resolve({ saved: true }));
+    expect(heart).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("engineer: a job that can no longer be saved goes back and says so", async () => {
+    vi.mocked(toggleSavedAction).mockResolvedValueOnce({ error: "not_found" });
+    render(<SaveButton job={{ ...JOB, saved: false }} viewer="engineer" variant="button" />);
+    const button = screen.getByRole("button", { name: /Save for later/ });
+    await act(async () => fireEvent.click(button));
+    await waitFor(() => expect(screen.getByText("This job can no longer be saved.")).toBeInTheDocument());
+    expect(button).toHaveAttribute("aria-pressed", "false");
   });
 });
 

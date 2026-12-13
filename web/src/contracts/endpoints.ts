@@ -13,6 +13,9 @@ export type Endpoint = {
 };
 
 export const ENDPOINTS: Endpoint[] = [
+  // auth
+  { service: "auth", method: "authenticate", http: "POST", path: "/auth/login", auth: "none", request: "{ identifier, password }", response: "AuthResult" },
+  { service: "auth", method: "getUser", http: "GET", path: "/auth/users/{id}", auth: "user", response: "CurrentUser (404 when unknown, closed or suspended)" },
   // jobs: query params use the URL names of JobFilters (q, discipline, location, type, remote,
   // salary_min, salary_max, posted_within, sort, page); defaults are left out.
   { service: "jobs", method: "search", http: "GET", path: "/jobs", auth: "none", request: "JobFilters (query)", response: "Page<JobSummary>" },
