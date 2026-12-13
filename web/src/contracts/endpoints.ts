@@ -12,4 +12,14 @@ export type Endpoint = {
   response: string;
 };
 
-export const ENDPOINTS: Endpoint[] = [];
+export const ENDPOINTS: Endpoint[] = [
+  // jobs: query params use the URL names of JobFilters (q, discipline, location, type, remote,
+  // salary_min, salary_max, posted_within, sort, page); defaults are left out.
+  { service: "jobs", method: "search", http: "GET", path: "/jobs", auth: "none", request: "JobFilters (query)", response: "Page<JobSummary>" },
+  { service: "jobs", method: "get", http: "GET", path: "/jobs/{slug}", auth: "none", response: "JobDetail (404 when not live, expired or closed)" },
+  { service: "jobs", method: "status", http: "GET", path: "/jobs/{slug}/status", auth: "none", response: '{ status: JobStatus | "removed" } (404 when unknown)' },
+  { service: "jobs", method: "latest", http: "GET", path: "/jobs/latest", auth: "none", request: "n (query)", response: "JobSummary[]" },
+  { service: "jobs", method: "cityCounts", http: "GET", path: "/jobs/city-counts", auth: "none", response: "CityCount[]" },
+  { service: "jobs", method: "hiringCompanies", http: "GET", path: "/companies/hiring", auth: "none", request: "n (query)", response: "CompanyRef[]" },
+  { service: "jobs", method: "toggleSaved", http: "POST", path: "/me/saved-jobs/{jobId}/toggle", auth: "engineer", response: "{ saved: boolean } (404 unless the job is live)" },
+];

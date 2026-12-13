@@ -32,13 +32,23 @@ async function scenarioCookie(): Promise<string | undefined> {
   }
 }
 
-/** The services for this request: mock (in-process) or http (backend REST API). */
-export async function getServices(): Promise<Services> {
+/** Cookies as middleware sees them (NextRequest.cookies). */
+export type RequestCookies = { get(name: string): { value: string } | undefined };
+
+/**
+ * The services for this request: mock (in-process) or http (backend REST API). Middleware passes its
+ * request so the scenario cookie is read from it; pages, layouts and actions call it with no argument.
+ */
+export async function getServices(req?: { cookies: RequestCookies }): Promise<Services> {
   if (isMockMode()) {
-    return createMockServices({ flags: parseScenarioCookie(await scenarioCookie()), now: mockNow });
+    const scenario = req ? req.cookies.get("dev_scenario")?.value : await scenarioCookie();
+    return createMockServices({ flags: parseScenarioCookie(scenario), now: mockNow });
   }
+  // Reading the request's cookies keeps every page that uses services dynamic (rendered per request,
+  // never prerendered at build time with no backend). The backend token comes from the sealed
+  // session here once auth lands (Task 5).
+  if (!req) await scenarioCookie();
   const baseUrl = process.env.API_BASE_URL;
   if (!baseUrl) throw new Error("API_BASE_URL is required when SERVICES=http (set MOCK=1 for mock data)");
-  // The backend token comes from the sealed session once auth lands (Task 5).
   return createHttpServices({ baseUrl, token: null });
 }

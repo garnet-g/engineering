@@ -17,7 +17,17 @@ const body = localFont({
   display: "swap",
 });
 
+/** Absolute base for canonical and Open Graph URLs: SITE_URL, else the local dev server. */
+function siteUrl(): URL {
+  try {
+    return new URL(process.env.SITE_URL || "http://localhost:3000");
+  } catch {
+    return new URL("http://localhost:3000");
+  }
+}
+
 export const metadata: Metadata = {
+  metadataBase: siteUrl(),
   title: { default: "Engineers Co", template: "%s | Engineers Co" },
   description: "Engineering jobs in Kenya and across Africa, from employers we have checked.",
 };
