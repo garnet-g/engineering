@@ -26,7 +26,7 @@ export const EXPIRED_VERIFY_TOKEN = "demo-expired-verify-link-0001-bbbbbbbb";
 /** Seeded reset link past its time (mock). */
 export const EXPIRED_RESET_TOKEN = "demo-expired-reset-link-0001-cccccccccc";
 
-export type AccountKey ="engineer" | "employer_owner" | "employer_recruiter" | "employer_viewer" | "admin";
+export type AccountKey = "engineer" | "employer_owner" | "employer_recruiter" | "employer_viewer" | "admin";
 
 export type DemoAccount = {
   key: AccountKey;

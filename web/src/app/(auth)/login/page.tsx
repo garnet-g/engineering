@@ -51,13 +51,15 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
         <div className="mt-4 grid gap-3">
           <p className="flex items-center gap-3 text-sm text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or</p>
           {SOCIAL.map(([provider, label]) => (
-            <a
-              key={provider}
-              href={href("auth.oauth", { provider }, next ? { next } : undefined)}
-              className="inline-flex min-h-12 items-center justify-center rounded-btn border border-line bg-white px-5 font-semibold hover:border-ink"
-            >
-              {label}
-            </a>
+            <form key={provider} method="post" action={href("auth.oauth", { provider })}>
+              <input type="hidden" name="next" value={next} />
+              <button
+                type="submit"
+                className="inline-flex min-h-12 w-full items-center justify-center rounded-btn border border-line bg-white px-5 font-semibold hover:border-ink"
+              >
+                {label}
+              </button>
+            </form>
           ))}
         </div>
       )}

@@ -193,7 +193,7 @@ test("forgot and reset password at 390 px", async ({ browser }) => {
 
 test("social sign-up (mock): a new user chooses a role, then is signed in", async ({ page }) => {
   await page.goto("/login?next=%2Fjobs");
-  await page.getByRole("link", { name: "Continue with Google" }).click();
+  await page.getByRole("button", { name: "Continue with Google" }).click();
   await page.waitForURL((u) => u.pathname === "/register/complete");
   await page.getByRole("radio", { name: /I am an engineer/ }).check();
   await page.getByLabel(/I accept the/).check();

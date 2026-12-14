@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { Field } from "@/components/forms/Field";
+import { FocusOnError } from "@/components/forms/FocusOnError";
 import { FormErrors } from "@/components/forms/FormErrors";
 import { describedBy, Help } from "@/components/forms/Help";
 import { Radio } from "@/components/forms/Radio";
@@ -75,6 +76,7 @@ export function RegisterEngineerForm() {
   const e = (n: string) => formError(state, n);
   return (
     <form action={action} noValidate className="relative grid gap-5">
+      <FocusOnError state={state} />
       <FormErrors state={state} />
       <Honeypot />
       <Field name="name" label="Full name" autoComplete="name" required maxLength={80} defaultValue={v("name")} error={e("name")} />
@@ -97,6 +99,7 @@ export function RegisterEmployerForm() {
   const e = (n: string) => formError(state, n);
   return (
     <form action={action} noValidate className="relative grid gap-5">
+      <FocusOnError state={state} />
       <FormErrors state={state} />
       <Honeypot />
       <Field name="contactName" label="Your full name" autoComplete="name" required maxLength={80} defaultValue={v("contactName")} error={e("contactName")} />
@@ -136,6 +139,7 @@ export function CompleteForm() {
   const [state, action] = useActionState(completeAction, idleForm());
   return (
     <form action={action} noValidate className="grid gap-5">
+      <FocusOnError state={state} />
       <FormErrors state={state} />
       <Radio
         name="role"

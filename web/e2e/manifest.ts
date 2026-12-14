@@ -103,11 +103,10 @@ export const MANIFEST: Case[] = [
   ...everyone("/forgot-password"),
   ...everyone(`/reset-password/${EXPIRED_RESET_TOKEN}`),
   ...everyone("/reset-password/x"),
+  // Social sign-in is a POST (flows.spec.ts); a GET changes nothing for anyone.
+  ...everyone("/oauth/google", 405),
+  ...everyone("/oauth/facebook", 404),
 ];
 
 /** Route files the walk does not visit (route patterns as in the file tree, groups removed). */
-export const EXEMPT: string[] = [
-  // GET makes a mock social account and replaces the session with a pending one, which would change
-  // who the rest of the walk is signed in as. Covered by flows.spec.ts and the route's unit tests.
-  "/oauth/[provider]",
-];
+export const EXEMPT: string[] = [];

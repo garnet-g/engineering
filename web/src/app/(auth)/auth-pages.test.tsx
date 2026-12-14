@@ -11,7 +11,7 @@ import { usersInStore } from "@/mock/services/auth";
 import { getStore, resetStore } from "@/mock/store";
 import TwoFactorPage from "./login/2fa/page";
 import LoginPage from "./login/page";
-import { GET as oauth } from "./oauth/[provider]/route";
+import { GET as oauthGet, POST as oauth } from "./oauth/[provider]/route";
 import RegisterCompletePage from "./register/complete/page";
 import RegisterEmployerPage from "./register/employer/page";
 import RegisterEngineerPage from "./register/engineer/page";
@@ -61,10 +61,16 @@ describe("A01 /login", () => {
     expect(screen.getByText(/Admin accounts always need two-factor sign-in/)).toBeInTheDocument();
   });
 
-  it("offers Google and LinkedIn in mock mode, keeping next", async () => {
+  it("offers Google and LinkedIn in mock mode as POST forms (no state change on a link), keeping next", async () => {
     render(await LoginPage(q({ next: "/jobs" })));
-    expect(screen.getByRole("link", { name: "Continue with Google" })).toHaveAttribute("href", "/oauth/google?next=%2Fjobs");
-    expect(screen.getByRole("link", { name: "Continue with LinkedIn" })).toHaveAttribute("href", "/oauth/linkedin?next=%2Fjobs");
+    for (const [provider, name] of [["google", "Continue with Google"], ["linkedin", "Continue with LinkedIn"]] as const) {
+      const button = screen.getByRole("button", { name });
+      const f = button.closest("form")!;
+      expect(f).toHaveAttribute("method", "post");
+      expect(f).toHaveAttribute("action", `/oauth/${provider}`);
+      expect(f.querySelector('input[type="hidden"][name="next"]')).toHaveValue("/jobs");
+    }
+    expect(screen.queryByRole("link", { name: /Continue with/ })).toBeNull();
   });
 
   it("says when the password was just reset or the sign-in timed out", async () => {
@@ -138,20 +144,36 @@ describe("A03 to A06 sign-up", () => {
 });
 
 describe("oauth route (mock only)", () => {
-  const req = (url: string) => {
-    const r = new Request(url);
+  const req = (url: string, fields: Record<string, string> = {}, method = "POST") => {
+    const body = new FormData();
+    for (const [k, v] of Object.entries(fields)) body.set(k, v);
+    const r = method === "POST" ? new Request(url, { method, body }) : new Request(url, { method });
     return Object.assign(r, { nextUrl: new URL(url) }) as never;
   };
   const params = (provider: string) => ({ params: Promise.resolve({ provider }) });
 
   it("oauth new user lands on /register/complete with a pending (not signed-in) session", async () => {
-    const res = await oauth(req("http://localhost:3000/oauth/google?next=%2Fjobs"), params("google"));
+    const res = await oauth(req("http://localhost:3000/oauth/google", { next: "/jobs" }), params("google"));
     expect(res.status).toBe(303);
     expect(new URL(res.headers.get("location")!).pathname).toBe("/register/complete");
     const s = await readSession(mockCookies()[SESSION_COOKIE]);
-    expect(s).toMatchObject({ pending: "role", pendingNext: "/jobs" });
+    expect(s).toMatchObject({ pending: "role", pendingNext: "/jobs", pendingToken: expect.stringMatching(/^[0-9a-f]{48}$/) });
     expect(s.userId).toBeUndefined();
     expect(usersInStore(getStore()).has(s.pendingUserId!)).toBe(true);
+  });
+
+  it("a hostile next is dropped", async () => {
+    await oauth(req("http://localhost:3000/oauth/google", { next: "https://evil.example/x" }), params("google"));
+    expect((await readSession(mockCookies()[SESSION_COOKIE])).pendingNext).toBe("");
+  });
+
+  it("GET changes nothing: 405 with Allow: POST", async () => {
+    const before = usersInStore(getStore()).size;
+    const res = await oauthGet(req("http://localhost:3000/oauth/google?next=%2Fjobs", {}, "GET"), params("google"));
+    expect(res.status).toBe(405);
+    expect(res.headers.get("allow")).toBe("POST");
+    expect(usersInStore(getStore()).size).toBe(before);
+    expect(mockCookies()).not.toHaveProperty(SESSION_COOKIE);
   });
 
   it("unknown providers and http mode are 404", async () => {

@@ -31,6 +31,9 @@ const WINDOW_MS = 15 * 60_000;
 const SCENARIO_RETRY_AFTER = 60;
 const CODE_LOCK_MS = 15 * 60_000;
 const CHALLENGE_MS = 10 * 60_000;
+/** Pending sign-up steps, as long as the BFF keeps them (session PENDING_TTL_MS). */
+const PENDING_MS = { verify_email: 60 * 60_000, role: 30 * 60_000 } as const;
+type PendingPurpose = keyof typeof PENDING_MS;
 const VERIFY_LINK_MS = 24 * 3_600_000;
 const RESET_LINK_MS = 3_600_000;
 const OUTBOX_MAX = 20;
@@ -69,6 +72,7 @@ registerSeed("users", (s) => {
   s.data["users.limiter"] = new RateLimiter({ max: MAX_FAILURES, windowMs: WINDOW_MS, now: Date.now });
   s.data["users.codeLimiter"] = new RateLimiter({ max: MAX_FAILURES, windowMs: WINDOW_MS, lockMs: CODE_LOCK_MS, now: Date.now });
   s.data["users.challenges"] = new Map<string, { challenge: string; expiresAt: number }>();
+  s.data["users.pending"] = new Map<string, { challenge: string; expiresAt: number }>();
   const engineer = DEMO_ACCOUNTS.engineer.user.id;
   s.data["users.tokens"] = new Map<string, Token>([
     [DEMO_VERIFY_TOKEN, { userId: engineer, kind: "verify", expiresAt: Number.MAX_SAFE_INTEGER, usedAt: null }],
@@ -117,6 +121,23 @@ function findUserId(s: Store, ident: string): string | null {
 }
 
 const hex = (bytes: number) => randomBytes(bytes).toString("hex");
+
+function pendingInStore(s: Store): Map<string, { challenge: string; expiresAt: number }> {
+  return s.data["users.pending"] as Map<string, { challenge: string; expiresAt: number }>;
+}
+
+/** A fresh challenge for one pending step of one account (replacing any earlier one). */
+function issuePending(s: Store, purpose: PendingPurpose, userId: string, nowMs: number): string {
+  const challenge = hex(24);
+  pendingInStore(s).set(`${purpose}:${userId}`, { challenge, expiresAt: nowMs + PENDING_MS[purpose] });
+  return challenge;
+}
+
+/** True when `challenge` is the live one for this step; compared in constant time. */
+function pendingOk(s: Store, purpose: PendingPurpose, userId: string, challenge: unknown, nowMs: number): boolean {
+  const held = pendingInStore(s).get(`${purpose}:${userId}`);
+  return !!held && typeof challenge === "string" && held.expiresAt > nowMs && equal(Buffer.from(challenge), Buffer.from(held.challenge));
+}
 const urlToken = () => randomBytes(32).toString("base64url");
 
 async function hashPassword(password: string): Promise<string> {
@@ -203,14 +224,15 @@ function blankUser(id: string, name: string, role: CurrentUser["role"]): Current
 
 /**
  * Mock stand-in for a social provider's callback: a new account with a verified email, no password
- * and no role yet (A06 asks for it). Returns its id. Used by the mock-only /oauth route through /dev services.
+ * and no role yet (A06 asks for it). Returns its id and the challenge completeSocialSignup needs,
+ * issued on the mock clock (`nowMs`). Used by the mock-only /oauth route through /dev services.
  */
-export function createSocialUser(provider: string): string {
+export function createSocialUser(provider: string, nowMs: number): { userId: string; challenge: string } {
   const s = getStore();
   const id = `u-social-${hex(6)}`;
   const name = provider === "linkedin" ? "LinkedIn member" : "Google user";
   addUser(s, { ...blankUser(id, name, "engineer"), emailVerified: true }, { email: `${id}@social.example.com`, phone: "", twofa: false, needsRole: true });
-  return id;
+  return { userId: id, challenge: issuePending(s, "role", id, nowMs) };
 }
 
 /** Demo sign-in. Every demo account shares one dev-only password, accepted only in mock mode. */
@@ -263,7 +285,7 @@ export class MockAuthService implements AuthService {
   /** Nothing to revoke: the cookie is the whole mock session. */
   async logout(): Promise<void> {}
 
-  async registerEngineer(values: RegisterEngineerInput): Promise<{ userId: string } | FormState> {
+  async registerEngineer(values: RegisterEngineerInput): Promise<{ userId: string; challenge: string } | FormState> {
     const passwordHash = await hashPassword(values.password); // first, so duplicates take as long
     const s = getStore();
     const email = normalise(values.email);
@@ -272,10 +294,10 @@ export class MockAuthService implements AuthService {
     const id = `u-eng-${hex(6)}`;
     addUser(s, blankUser(id, values.name, "engineer"), { email, phone: values.phone, twofa: false, passwordHash });
     sendVerifyLink(s, id, this.nowMs);
-    return { userId: id };
+    return { userId: id, challenge: issuePending(s, "verify_email", id, this.nowMs) };
   }
 
-  async registerEmployer(values: RegisterEmployerInput): Promise<{ userId: string } | FormState> {
+  async registerEmployer(values: RegisterEmployerInput): Promise<{ userId: string; challenge: string } | FormState> {
     const passwordHash = await hashPassword(values.password);
     const s = getStore();
     const email = normalise(values.email);
@@ -285,7 +307,7 @@ export class MockAuthService implements AuthService {
     const company = { id: `c-${hex(6)}`, name: values.companyName, verified: false, plan: "free", capabilities: [] };
     addUser(s, { ...blankUser(id, values.contactName, "employer"), company, companyRole: "owner" }, { email, phone: values.phone, twofa: false, passwordHash });
     sendVerifyLink(s, id, this.nowMs);
-    return { userId: id };
+    return { userId: id, challenge: issuePending(s, "verify_email", id, this.nowMs) };
   }
 
   async verifyTotp(userId: string, code: string, challenge: string | null): Promise<TotpResult | null> {
@@ -318,8 +340,10 @@ export class MockAuthService implements AuthService {
     return "ok";
   }
 
-  async resendEmail(userId: string): Promise<void> {
+  /** `challenge` null: the caller is the signed-in owner (the BFF checked the session). */
+  async resendEmail(userId: string, challenge: string | null): Promise<void> {
     const s = getStore();
+    if (challenge !== null && !pendingOk(s, "verify_email", userId, challenge, this.nowMs)) return;
     const user = usersInStore(s).get(userId);
     if (!user || user.emailVerified) return;
     sendVerifyLink(s, userId, this.nowMs);
@@ -367,13 +391,16 @@ export class MockAuthService implements AuthService {
     return true;
   }
 
-  async completeSocialSignup(userId: string, role: SignupRole): Promise<void> {
+  async completeSocialSignup(userId: string, role: SignupRole, challenge: string): Promise<boolean> {
     const s = getStore();
+    if (!pendingOk(s, "role", userId, challenge, this.nowMs)) return false;
     const login = loginsInStore(s).get(userId);
     const user = usersInStore(s).get(userId);
-    if (!login?.needsRole || !user) return;
+    if (!login?.needsRole || !user) return false;
+    pendingInStore(s).delete(`role:${userId}`);
     user.role = role;
     user.companyRole = role === "employer" ? "owner" : null;
     login.needsRole = false;
+    return true;
   }
 }

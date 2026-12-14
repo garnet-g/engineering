@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { FocusOnError } from "@/components/forms/FocusOnError";
 import { FormErrors } from "@/components/forms/FormErrors";
 import { describedBy, Help, INPUT, LABEL } from "@/components/forms/Help";
 import { SubmitButton } from "@/components/forms/SubmitButton";
@@ -39,6 +40,7 @@ export function OtpForm() {
   const [state, action] = useActionState(verifyPhoneAction, idleForm());
   return (
     <form action={action} noValidate className="grid gap-5">
+      <FocusOnError state={state} />
       <FormErrors state={state} />
       <CodeField error={formError(state, "code")} />
       <div>
@@ -66,6 +68,7 @@ export function ResendForm({ channel, label, coolingOnLoad = false }: { channel:
           {state.message}
         </p>
       )}
+      <FocusOnError state={state} />
       <FormErrors state={state} />
       <div>
         <ResendCountdown key={sent ?? "initial"} cooling={sent !== undefined || coolingOnLoad}>

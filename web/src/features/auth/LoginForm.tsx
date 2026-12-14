@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { Field } from "@/components/forms/Field";
+import { FocusOnError } from "@/components/forms/FocusOnError";
 import { FormErrors } from "@/components/forms/FormErrors";
 import { SubmitButton } from "@/components/forms/SubmitButton";
 import { formError, idleForm } from "@/contracts/core";
@@ -13,6 +14,7 @@ export function LoginForm({ next }: { next: string }) {
   const [state, action] = useActionState(loginAction, idleForm({ next }));
   return (
     <form action={action} noValidate className="grid gap-5">
+      <FocusOnError state={state} />
       <FormErrors state={state} />
       <input type="hidden" name="next" value={state.values.next ?? next} />
       <Field

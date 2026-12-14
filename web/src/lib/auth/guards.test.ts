@@ -10,6 +10,7 @@ import {
   clientIp,
   currentPage,
   publicActionGuard,
+  identifierLimit,
   resetPublicActionLimits,
   trustedProxyHops,
   requireAnyPermission,
@@ -227,5 +228,61 @@ describe("publicActionGuard", () => {
     const gate = await publicActionGuard("contact");
     expect(gate.allowed).toBe(false);
     expect(getUser).not.toHaveBeenCalled();
+  });
+});
+
+describe("publicActionGuard without a trusted client address", () => {
+  beforeEach(() => {
+    resetPublicActionLimits();
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "0");
+    setMockHeaders({ host: "localhost:3000", "x-forwarded-for": "198.51.100.1" });
+  });
+
+  it("auth keys skip the shared bucket: one attacker cannot lock everyone out of login", async () => {
+    for (let i = 0; i < 100; i++) expect((await publicActionGuard("login")).allowed).toBe(true);
+    for (const key of ["twofa", "signup", "complete", "forgot", "reset", "resend", "otp"] as const) {
+      for (let i = 0; i < 40; i++) expect((await publicActionGuard(key)).allowed).toBe(true);
+    }
+  });
+
+  it("contact keeps the shared bucket", async () => {
+    for (let i = 0; i < 5; i++) await publicActionGuard("contact");
+    expect((await publicActionGuard("contact")).allowed).toBe(false);
+  });
+
+  it("with a trusted address the per-client limits still apply to auth keys", async () => {
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "1");
+    for (let i = 0; i < 30; i++) expect((await publicActionGuard("login")).allowed).toBe(true);
+    expect((await publicActionGuard("login")).allowed).toBe(false);
+  });
+});
+
+describe("identifierLimit", () => {
+  beforeEach(() => resetPublicActionLimits());
+
+  it("forgot and signup: 3 per hour per normalised identifier, in any mode", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-14T09:00:00Z"));
+      expect(identifierLimit("forgot", " A@Example.com ")).toBe(true);
+      expect(identifierLimit("forgot", "a@example.com")).toBe(true);
+      expect(identifierLimit("forgot", "A@EXAMPLE.COM")).toBe(true);
+      expect(identifierLimit("forgot", "a@example.com")).toBe(false);
+      expect(identifierLimit("forgot", "b@example.com")).toBe(true);
+      expect(identifierLimit("signup", "a@example.com")).toBe(true); // separate window per key
+      // Phone spellings count as one number.
+      for (const p of ["0711 222 333", "+254711222333", "254-711-222-333"]) expect(identifierLimit("signup", p)).toBe(true);
+      expect(identifierLimit("signup", "+254 711 222 333")).toBe(false);
+      vi.setSystemTime(new Date("2026-12-14T10:00:00Z"));
+      expect(identifierLimit("forgot", "a@example.com")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("resend: 3 per 10 minutes per user", () => {
+    for (let i = 0; i < 3; i++) expect(identifierLimit("resend", "u-1")).toBe(true);
+    expect(identifierLimit("resend", "u-1")).toBe(false);
+    expect(identifierLimit("resend", "u-2")).toBe(true);
   });
 });

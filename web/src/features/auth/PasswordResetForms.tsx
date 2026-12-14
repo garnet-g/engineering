@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { Field } from "@/components/forms/Field";
+import { FocusOnError } from "@/components/forms/FocusOnError";
 import { FormErrors } from "@/components/forms/FormErrors";
 import { SubmitButton } from "@/components/forms/SubmitButton";
 import { Icon } from "@/components/ui/Icon";
@@ -30,6 +31,7 @@ export function ForgotForm() {
   }
   return (
     <form action={action} noValidate className="grid gap-5">
+      <FocusOnError state={state} />
       <FormErrors state={state} />
       <Field
         name="identifier"
@@ -54,6 +56,7 @@ export function ResetForm({ token }: { token: string }) {
   const [state, action] = useActionState(resetAction, idleForm());
   return (
     <form action={action} noValidate className="grid gap-5">
+      <FocusOnError state={state} />
       <FormErrors state={state} />
       <input type="hidden" name="token" value={token} />
       <PasswordInput name="password" label="New password" autoComplete="new-password" hint={PASSWORD_HINT} error={formError(state, "password")} />

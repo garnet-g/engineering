@@ -76,9 +76,9 @@ describe("HttpAuthService sign-up and verification", () => {
 
   const ENG = { name: "A B", email: "a@example.com", phone: "+254700000000", discipline: "civil", password: "pw-long-enough", acceptedTerms: true as const };
 
-  it("registerEngineer posts the input and returns the user id", async () => {
-    reply = () => new Response(JSON.stringify({ userId: "u-9" }), { status: 201 });
-    expect(await svc().registerEngineer(ENG)).toEqual({ userId: "u-9" });
+  it("registerEngineer posts the input and returns the user id and the pending challenge", async () => {
+    reply = () => new Response(JSON.stringify({ userId: "u-9", challenge: "ch-9" }), { status: 201 });
+    expect(await svc().registerEngineer(ENG)).toEqual({ userId: "u-9", challenge: "ch-9" });
     expect(sent[0]).toMatchObject({ url: `${BASE}/auth/register/engineer`, method: "POST", body: ENG });
   });
 
@@ -123,15 +123,32 @@ describe("HttpAuthService sign-up and verification", () => {
     ]);
   });
 
-  it("the remaining calls post to their endpoints", async () => {
+  it("a registration answer without a challenge is an error, not a sign-up", async () => {
+    reply = () => new Response(JSON.stringify({ userId: "u-9" }), { status: 201 });
+    await expect(svc().registerEngineer(ENG)).rejects.toThrow();
+  });
+
+  it("the remaining calls post to their endpoints, bound to the pending challenge", async () => {
     reply = () => new Response(null, { status: 204 });
-    await svc().resendEmail("u-1");
+    await svc().resendEmail("u-1", "ch-1");
     await svc().requestPasswordReset("a@example.com");
-    await svc().completeSocialSignup("u-1", "engineer");
+    expect(await svc().completeSocialSignup("u-1", "engineer", "ch-2")).toBe(true);
     expect(sent.map((s) => [s.url, s.body])).toEqual([
-      [`${BASE}/auth/verify-email/resend`, { userId: "u-1" }],
+      [`${BASE}/auth/verify-email/resend`, { userId: "u-1", challenge: "ch-1" }],
       [`${BASE}/auth/password-reset`, { identifier: "a@example.com" }],
-      [`${BASE}/auth/social/complete`, { userId: "u-1", role: "engineer" }],
+      [`${BASE}/auth/social/complete`, { userId: "u-1", role: "engineer", challenge: "ch-2" }],
     ]);
+    expect(sent[0]!.auth).toBeNull();
+  });
+
+  it("resend for the signed-in user (no challenge) carries their session token", async () => {
+    reply = () => new Response(null, { status: 204 });
+    await svc().resendEmail("u-1", null);
+    expect(sent[0]).toMatchObject({ url: `${BASE}/auth/verify-email/resend`, body: { userId: "u-1" }, auth: "Bearer services-token" });
+  });
+
+  it("a 401 from social completion (stale or wrong challenge) is false", async () => {
+    reply = () => new Response("", { status: 401 });
+    expect(await svc().completeSocialSignup("u-1", "engineer", "old")).toBe(false);
   });
 });

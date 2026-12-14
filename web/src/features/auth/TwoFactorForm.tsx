@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { Field } from "@/components/forms/Field";
+import { FocusOnError } from "@/components/forms/FocusOnError";
 import { FormErrors } from "@/components/forms/FormErrors";
 import { SubmitButton } from "@/components/forms/SubmitButton";
 import { formError, idleForm } from "@/contracts/core";
@@ -14,6 +15,7 @@ export function TwoFactorForm({ mode }: { mode: "totp" | "recovery" }) {
   const error = formError(state, "code");
   return (
     <form action={action} noValidate className="grid gap-5">
+      <FocusOnError state={state} />
       <FormErrors state={state} />
       <input type="hidden" name="mode" value={mode} />
       {mode === "recovery" ? (

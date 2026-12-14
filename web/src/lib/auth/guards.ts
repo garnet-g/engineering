@@ -6,6 +6,7 @@ import type { AdminPermission, CompanyRole, CurrentUser, Role } from "@/contract
 import { FixedWindowLimiter } from "@/lib/rate-limit";
 import { href } from "@/lib/routes";
 import { getCurrentUser } from "./current-user";
+import { normaliseIdentifier } from "./identifier";
 import { PATH_HEADER } from "./rules";
 import { loginUrl, safeNext, sameSitePath } from "./safe-next";
 
@@ -68,7 +69,45 @@ export const PUBLIC_ACTION_LIMITS = {
 
 export type PublicActionKey = keyof typeof PUBLIC_ACTION_LIMITS;
 
-type G = typeof globalThis & { __ecPublicLimits?: Map<PublicActionKey, FixedWindowLimiter> };
+/**
+ * Keys that still count against one shared "unknown" bucket when no client address can be trusted.
+ * Only the contact form: for the sign-in keys a shared bucket would let one visitor lock everyone
+ * out, so they rely on the per-identifier, per-account and per-challenge limits instead.
+ */
+const SHARED_WHEN_UNKNOWN: ReadonlySet<PublicActionKey> = new Set(["contact"]);
+
+/**
+ * Per-identifier windows the BFF keeps in both service modes, so email and text bombing stays
+ * bounded even without a client address: reset links and sign-ups per email or phone, resends per
+ * account. Over the limit, the caller answers exactly as if it had sent (no enumeration).
+ */
+export const IDENTIFIER_LIMITS = {
+  forgot: { max: 3, windowMs: 60 * 60_000 },
+  signup: { max: 3, windowMs: 60 * 60_000 },
+  resend: { max: 3, windowMs: 10 * 60_000 },
+} as const;
+
+export type IdentifierLimitKey = keyof typeof IDENTIFIER_LIMITS;
+
+type G = typeof globalThis & {
+  __ecPublicLimits?: Map<PublicActionKey, FixedWindowLimiter>;
+  __ecIdentifierLimits?: Map<IdentifierLimitKey, FixedWindowLimiter>;
+};
+
+/**
+ * Count one use of `identifier` (an email or phone, normalised here; or a user id) for `key`.
+ * False once its window is full.
+ */
+export function identifierLimit(key: IdentifierLimitKey, identifier: string): boolean {
+  const g = globalThis as G;
+  g.__ecIdentifierLimits ??= new Map();
+  let lim = g.__ecIdentifierLimits.get(key);
+  if (!lim) {
+    lim = new FixedWindowLimiter({ ...IDENTIFIER_LIMITS[key], now: () => Date.now() });
+    g.__ecIdentifierLimits.set(key, lim);
+  }
+  return lim.hit(normaliseIdentifier(identifier)).allowed;
+}
 
 function limiterFor(key: PublicActionKey): FixedWindowLimiter {
   const g = globalThis as G;
@@ -84,6 +123,7 @@ function limiterFor(key: PublicActionKey): FixedWindowLimiter {
 /** Forget every public-action count (tests). */
 export function resetPublicActionLimits(): void {
   (globalThis as G).__ecPublicLimits?.clear();
+  (globalThis as G).__ecIdentifierLimits?.clear();
 }
 
 /** Largest TRUSTED_PROXY_HOPS taken seriously; anything else is treated as 0 (no trusted proxy). */
@@ -123,13 +163,17 @@ export type PublicActionGate =
 /**
  * The guard for public actions (anyone may call them). Never redirects; a stale or tampered
  * session is simply nobody. Counts this call against the client's fixed-window limit for `key`
- * (keyed on clientIp(), or "unknown"), in both service modes. A refused call returns before the
- * session is looked up, so spam never reaches the backend. Public Server Actions call it first.
+ * (keyed on clientIp()), in both service modes. With no trusted address only `contact` uses a
+ * shared "unknown" bucket; the sign-in keys skip the per-client limit (see SHARED_WHEN_UNKNOWN).
+ * A refused call returns before the session is looked up, so spam never reaches the backend.
+ * Public Server Actions call it first.
  */
 export async function publicActionGuard(key: PublicActionKey): Promise<PublicActionGate> {
   const ip = await clientIp();
-  const verdict = limiterFor(key).hit(ip ?? "unknown");
-  if (!verdict.allowed) return { allowed: false, retryAfter: verdict.retryAfter };
+  if (ip !== null || SHARED_WHEN_UNKNOWN.has(key)) {
+    const verdict = limiterFor(key).hit(ip ?? "unknown");
+    if (!verdict.allowed) return { allowed: false, retryAfter: verdict.retryAfter };
+  }
   return { allowed: true, user: await getCurrentUser(), clientIp: ip };
 }
 

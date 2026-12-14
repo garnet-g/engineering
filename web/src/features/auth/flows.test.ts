@@ -8,6 +8,7 @@ import { resetCooldowns } from "@/lib/auth/cooldown";
 import { readSession, SESSION_COOKIE, type SessionData } from "@/lib/auth/session";
 import { DEMO_ACCOUNTS, DEMO_CODE, DEMO_PASSWORD, EXPIRED_RESET_TOKEN } from "@/mock/fixtures/users";
 import { createSocialUser, MockAuthService, outboxInStore, usersInStore } from "@/mock/services/auth";
+import { mockNow } from "@/mock/clock";
 import { getStore, resetStore } from "@/mock/store";
 import {
   completeAction,
@@ -153,6 +154,17 @@ describe("loginAction", () => {
     const r = await login({ identifier: eng.email, password: DEMO_PASSWORD });
     expect(r.formErrors[0]).toMatch(/^Too many attempts\. Try again in \d+ minutes?\.$/);
     expect(auth).toHaveBeenCalledTimes(30);
+  });
+
+  it("without a trusted client address, logins are not refused by one shared bucket", async () => {
+    // TRUSTED_PROXY_HOPS is unset: every visitor would share "unknown", so one attacker could lock everyone out.
+    const auth = vi.spyOn(MockAuthService.prototype, "authenticate");
+    for (let i = 0; i < 35; i++) {
+      const r = await login({ identifier: `nobody${i}@example.com`, password: "x" });
+      expect(r.formErrors).toEqual(["Incorrect email or password"]);
+    }
+    expect(auth).toHaveBeenCalledTimes(35);
+    expect(await redirected(() => login({ identifier: eng.email, password: DEMO_PASSWORD }))).toBe("/me");
   });
 
   it("a failing backend is a calm form error", async () => {
@@ -316,6 +328,37 @@ describe("registerEngineerAction / registerEmployerAction", () => {
   });
 });
 
+describe("per-identifier sign-up limit", () => {
+  it("a 4th sign-up for one email or phone within an hour is quietly limited: the same page, nothing created", async () => {
+    const register = vi.spyOn(MockAuthService.prototype, "registerEngineer");
+    const phones = ["+254700000101", "+254700000102", "+254700000103", "+254700000104"];
+    for (let i = 0; i < 3; i++) expect(await redirected(() => registerEngineerAction(idleForm(), form({ ...ENGINEER, phone: phones[i]! })))).toBe("/verify/email");
+    const before = usersInStore(getStore()).size;
+    expect(await redirected(() => registerEngineerAction(idleForm(), form({ ...ENGINEER, email: " AMANI@example.com", phone: phones[3]! })))).toBe("/verify/email");
+    expect(register).toHaveBeenCalledTimes(3);
+    expect(usersInStore(getStore()).size).toBe(before);
+    expect((await session()).pendingUserId).toBeUndefined();
+    // The same number written three ways is one phone number.
+    for (const [i, phone] of ["0733 444 555", "+254733444555", "254-733-444-555"].entries()) {
+      await redirected(() => registerEngineerAction(idleForm(), form({ ...ENGINEER, email: `p${i}@example.com`, phone })));
+    }
+    await redirected(() => registerEngineerAction(idleForm(), form({ ...ENGINEER, email: "p9@example.com", phone: "+254 733 444 555" })));
+    expect(register).toHaveBeenCalledTimes(6);
+  });
+
+  it("in-use errors on email and phone are always stripped; other errors stay", async () => {
+    vi.spyOn(MockAuthService.prototype, "registerEngineer").mockResolvedValueOnce({
+      status: "error",
+      values: {},
+      errors: { email: ["That email address is already in use."], phone: ["That phone number is already in use."], name: ["Enter your full name."] },
+      formErrors: [],
+    });
+    const r = await registerEngineerAction(idleForm(), form(ENGINEER));
+    expect(r.errors).toEqual({ name: ["Enter your full name."] });
+    expect(JSON.stringify(r)).not.toMatch(/in use/);
+  });
+});
+
 describe("resendAction", () => {
   it("resends the link for the visitor who just signed up, once a minute", async () => {
     await redirected(() => registerEngineerAction(idleForm(), form(ENGINEER)));
@@ -326,6 +369,36 @@ describe("resendAction", () => {
     const again = await resendAction(idleForm(), form({ channel: "email" }));
     expect(again.formErrors[0]).toMatch(/^Wait \d+ seconds? before asking again\.$/);
     expect(count()).toBe(2);
+  });
+
+  it("at most 3 resends per account in 10 minutes; past that the same answer and nothing sent", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await redirected(() => registerEngineerAction(idleForm(), form(ENGINEER)));
+    const count = () => outboxInStore(getStore()).filter((m) => m.kind === "verify_email").length;
+    const answers: FormState[] = [];
+    for (let i = 0; i < 4; i++) {
+      vi.setSystemTime(Date.now() + 61_000); // past the once-a-minute cooldown
+      answers.push(await resendAction(idleForm(), form({ channel: "email" })));
+    }
+    expect(count()).toBe(4); // the sign-up mail and 3 resends
+    expect(answers.map((a) => [a.status, a.message])).toEqual(Array(4).fill(["ok", answers[0]!.message]));
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    await resendAction(idleForm(), form({ channel: "email" }));
+    expect(count()).toBe(5);
+  });
+
+  it("an anonymous resend is bound to the sign-up challenge: a pending step without one sends nothing", async () => {
+    const { startPending } = await import("@/lib/auth/session");
+    const resend = vi.spyOn(MockAuthService.prototype, "resendEmail");
+    await redirected(() => registerEngineerAction(idleForm(), form(ENGINEER)));
+    const { pendingUserId, pendingToken } = await session();
+    expect(pendingToken).toMatch(/^[0-9a-f]{48}$/);
+    await resendAction(idleForm(), form({ channel: "email" }));
+    expect(resend).toHaveBeenLastCalledWith(pendingUserId, pendingToken);
+    resetCooldowns();
+    await startPending("verify_email", { userId: pendingUserId }); // a forged step with a bare user id
+    expect((await resendAction(idleForm(), form({ channel: "email" }))).status).toBe("ok");
+    expect(resend).toHaveBeenCalledTimes(1);
   });
 
   it("a duplicate sign-up's resend says the same and sends nothing", async () => {
@@ -369,6 +442,18 @@ describe("forgotAction / resetAction", () => {
     expect(outboxInStore(getStore()).filter((m) => m.kind === "reset_password")).toHaveLength(1);
   });
 
+  it("a 4th request for one identifier within an hour is quietly limited with the same answer", async () => {
+    const reset = vi.spyOn(MockAuthService.prototype, "requestPasswordReset");
+    const answers: FormState[] = [];
+    for (const identifier of [eng.email, eng.email.toUpperCase(), ` ${eng.email} `, eng.email]) answers.push(await forgotAction(idleForm(), form({ identifier })));
+    expect(answers.every((a) => JSON.stringify(a) === JSON.stringify(answers[0]))).toBe(true);
+    expect(answers[3]).toEqual({ status: "ok", values: {}, errors: {}, formErrors: [], message: NEUTRAL });
+    expect(reset).toHaveBeenCalledTimes(3);
+    expect(outboxInStore(getStore()).filter((m) => m.kind === "reset_password")).toHaveLength(3);
+    await forgotAction(idleForm(), form({ identifier: "someone.else@example.com" }));
+    expect(reset).toHaveBeenCalledTimes(4);
+  });
+
   it("reset with a good link sets the password, ends any session and goes to login", async () => {
     setMockCookies((await sessionCookieFor("engineer")).jar);
     await forgotAction(idleForm(), form({ identifier: eng.email }));
@@ -398,13 +483,23 @@ describe("forgotAction / resetAction", () => {
 describe("completeAction (social sign-up)", () => {
   it("oauth new user lands on /register/complete, then chooses a role and is signed in", async () => {
     const { startPending } = await import("@/lib/auth/session");
-    const id = createSocialUser("google");
-    await startPending("role", { userId: id, next: "/jobs" });
+    const { userId: id, challenge } = createSocialUser("google", mockNow().getTime());
+    await startPending("role", { userId: id, token: challenge, next: "/jobs" });
     const r = await completeAction(idleForm(), form({ role: "employer" }));
     expect(r.errors).toHaveProperty("terms");
     expect(await redirected(() => completeAction(idleForm(), form({ role: "employer", terms: "1" })))).toBe("/jobs");
     expect((await session()).userId).toBe(id);
     expect(usersInStore(getStore()).get(id)!.role).toBe("employer");
+  });
+
+  it("a pending step with a wrong challenge changes nothing and signs no one in", async () => {
+    const { startPending } = await import("@/lib/auth/session");
+    const { userId: id } = createSocialUser("google", mockNow().getTime());
+    await startPending("role", { userId: id, token: "f".repeat(48) });
+    const r = await completeAction(idleForm(), form({ role: "employer", terms: "1" }));
+    expect(r.formErrors[0]).toMatch(/expired/);
+    expect((await session()).userId).toBeUndefined();
+    expect(usersInStore(getStore()).get(id)!.role).toBe("engineer");
   });
 
   it("without a pending social sign-up goes to /register", async () => {

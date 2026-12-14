@@ -62,20 +62,24 @@ export class HttpAuthService implements AuthService {
     }
   }
 
-  async registerEngineer(values: RegisterEngineerInput): Promise<{ userId: string } | FormState> {
-    try {
-      return await apiFetch("/auth/register/engineer", { method: "POST", body: values, baseUrl: this.cfg.baseUrl });
-    } catch (e) {
-      return registrationError(e);
-    }
+  async registerEngineer(values: RegisterEngineerInput): Promise<{ userId: string; challenge: string } | FormState> {
+    return this.register("/auth/register/engineer", values);
   }
 
-  async registerEmployer(values: RegisterEmployerInput): Promise<{ userId: string } | FormState> {
+  async registerEmployer(values: RegisterEmployerInput): Promise<{ userId: string; challenge: string } | FormState> {
+    return this.register("/auth/register/employer", values);
+  }
+
+  private async register(path: string, values: RegisterEngineerInput | RegisterEmployerInput): Promise<{ userId: string; challenge: string } | FormState> {
+    let r: unknown;
     try {
-      return await apiFetch("/auth/register/employer", { method: "POST", body: values, baseUrl: this.cfg.baseUrl });
+      r = await apiFetch(path, { method: "POST", body: values, baseUrl: this.cfg.baseUrl });
     } catch (e) {
       return registrationError(e);
     }
+    const { userId, challenge } = (r ?? {}) as { userId?: unknown; challenge?: unknown };
+    if (typeof userId !== "string" || typeof challenge !== "string") throw new Error("Unexpected registration response");
+    return { userId, challenge };
   }
 
   async verifyTotp(userId: string, code: string, challenge: string | null): Promise<TotpResult | null> {
@@ -92,8 +96,12 @@ export class HttpAuthService implements AuthService {
     return VERIFY_RESULTS.find((v) => v === r?.result) ?? "invalid";
   }
 
-  async resendEmail(userId: string): Promise<void> {
-    await apiFetch("/auth/verify-email/resend", { method: "POST", body: { userId }, baseUrl: this.cfg.baseUrl });
+  async resendEmail(userId: string, challenge: string | null): Promise<void> {
+    if (challenge === null) {
+      await apiFetch("/auth/verify-email/resend", { method: "POST", body: { userId }, baseUrl: this.cfg.baseUrl, token: this.cfg.token ?? undefined });
+      return;
+    }
+    await apiFetch("/auth/verify-email/resend", { method: "POST", body: { userId, challenge }, baseUrl: this.cfg.baseUrl });
   }
 
   async sendPhoneOtp(userId: string): Promise<void> {
@@ -114,7 +122,13 @@ export class HttpAuthService implements AuthService {
     return r?.ok === true;
   }
 
-  async completeSocialSignup(userId: string, role: SignupRole): Promise<void> {
-    await apiFetch("/auth/social/complete", { method: "POST", body: { userId, role }, baseUrl: this.cfg.baseUrl });
+  async completeSocialSignup(userId: string, role: SignupRole, challenge: string): Promise<boolean> {
+    try {
+      await apiFetch("/auth/social/complete", { method: "POST", body: { userId, role, challenge }, baseUrl: this.cfg.baseUrl });
+      return true;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return false;
+      throw e;
+    }
   }
 }

@@ -47,15 +47,17 @@ export interface AuthService {
    * (valid 24 hours). Returns the new user's id, or a FormState of field errors. An email address
    * or phone number already in use is reported as an error on `email` or `phone`; the backend also
    * emails that address's owner. The caller must not show that difference to the visitor (no
-   * account enumeration). Called by anyone (the sign-up form); does not sign anyone in.
+   * account enumeration). Called by anyone (the sign-up form); does not sign anyone in. On success
+   * also returns a challenge for the pending sign-up (valid 60 minutes): the BFF keeps it in the
+   * visitor's session and passes it to `resendEmail`, so a bare user id cannot trigger mail.
    */
-  registerEngineer(values: RegisterEngineerInput): Promise<{ userId: string } | FormState>;
+  registerEngineer(values: RegisterEngineerInput): Promise<{ userId: string; challenge: string } | FormState>;
 
   /**
    * Create an employer account and its company (unverified; the contact is the owner) and email a
    * verification link. Same results and duplicate rules as `registerEngineer`. Called by anyone.
    */
-  registerEmployer(values: RegisterEmployerInput): Promise<{ userId: string } | FormState>;
+  registerEmployer(values: RegisterEmployerInput): Promise<{ userId: string; challenge: string } | FormState>;
 
   /**
    * Check a second factor after `authenticate` answered `needs_2fa`. `code` is a 6-digit TOTP code
@@ -75,10 +77,11 @@ export interface AuthService {
 
   /**
    * Send a fresh verification link to the user's email address (earlier links stay valid). Does
-   * nothing when the address is already verified or the user is unknown. Called for a signed-in
-   * user, or the visitor who just signed up.
+   * nothing when the address is already verified, the user is unknown, or the challenge is wrong or
+   * stale. `challenge`: the one registration returned, for the visitor who just signed up; null
+   * for a signed-in user (the call then carries their session token).
    */
-  resendEmail(userId: string): Promise<void>;
+  resendEmail(userId: string, challenge: string | null): Promise<void>;
 
   /** Text a 6-digit code (valid 10 minutes) to the user's phone number. Called by the signed-in user. */
   sendPhoneOtp(userId: string): Promise<void>;
@@ -103,9 +106,11 @@ export interface AuthService {
 
   /**
    * Give a new social sign-in account its role (it had none) and record that the terms were
-   * accepted. Called for the visitor whose social sign-in just created the account.
+   * accepted. Called for the visitor whose social sign-in just created the account, with the
+   * challenge that sign-in issued (valid 30 minutes, single use). False when the challenge is wrong,
+   * stale or spent, or the account already has a role; nothing changes then.
    */
-  completeSocialSignup(userId: string, role: SignupRole): Promise<void>;
+  completeSocialSignup(userId: string, role: SignupRole, challenge: string): Promise<boolean>;
 }
 
 /**

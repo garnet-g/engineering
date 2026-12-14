@@ -109,9 +109,9 @@ export function mockOutbox(): OutboxEntry[] {
 }
 
 /** Mock stand-in for a social provider callback: a new account with no role yet. Returns its id. */
-export function mockSocialSignup(provider: "google" | "linkedin"): string {
+export function mockSocialSignup(provider: "google" | "linkedin"): { userId: string; challenge: string } {
   mockOnly();
-  return createSocialUser(provider);
+  return createSocialUser(provider, mockNow().getTime());
 }
 
 /** Seeded email links in each state, for checking A07 and A10 by hand. */

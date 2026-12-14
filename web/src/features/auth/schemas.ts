@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DISCIPLINES, type Discipline } from "@/contracts/jobs";
-
+import { normalisePhone } from "@/lib/auth/identifier";
 import { PASSWORD_MAX, PASSWORD_MIN } from "./constants";
 
 export { HONEYPOT, PASSWORD_HINT, PASSWORD_MAX, PASSWORD_MIN } from "./constants";
@@ -23,13 +23,7 @@ const email = z
 
 const PHONE_MSG = "Enter a phone number, like +254 712 345 678.";
 
-/** Phone numbers as digits with a leading "+": spaces, dashes, dots and brackets dropped; Kenyan 07.. and 254.. become +254... */
-export function normalisePhone(raw: string): string {
-  const v = raw.replace(/[\s().-]/g, "");
-  if (/^0\d{9}$/.test(v)) return `+254${v.slice(1)}`;
-  if (/^254\d{9}$/.test(v)) return `+${v}`;
-  return v;
-}
+export { normalisePhone };
 
 const phone = z
   .string({ error: PHONE_MSG })

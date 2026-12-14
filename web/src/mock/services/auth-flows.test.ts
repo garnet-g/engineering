@@ -53,6 +53,7 @@ describe("MockAuthService.registerEngineer / registerEmployer", () => {
     const { auth } = setup();
     const r = await auth.registerEngineer(ENGINEER);
     if (isForm(r)) throw new Error("expected a user id");
+    expect(r.challenge).toMatch(/^[0-9a-f]{48}$/);
     const user = usersInStore(getStore()).get(r.userId)!;
     expect(user).toMatchObject({ name: "Amani Odhiambo", initials: "AO", role: "engineer", emailVerified: false, phoneVerified: false });
     expect(outbox().at(-1)).toMatchObject({ to: "amani.odhiambo@example.com", kind: "verify_email", link: expect.stringMatching(/^\/verify\/email\/[A-Za-z0-9_-]{32,}$/) });
@@ -141,21 +142,35 @@ describe("MockAuthService.verifyEmail / resendEmail", () => {
     expect(await auth.verifyEmail("no-such-token-at-all-0000000000")).toBe("invalid");
     expect(await auth.verifyEmail(EXPIRED_RESET_TOKEN)).toBe("invalid"); // a reset link is not a verify link
     expect(await auth.verifyEmail(DEMO_VERIFY_TOKEN)).toBe("ok");
-    await auth.resendEmail(r.userId); // verified: nothing sent
+    await auth.resendEmail(r.userId, r.challenge); // verified: nothing sent
     expect(outbox().filter((m) => m.kind === "verify_email")).toHaveLength(1);
     clock.t += 24 * HOUR;
     expect(await auth.verifyEmail(token)).toBe("expired");
   });
 
-  it("resend sends a new link while unverified; unknown users get nothing", async () => {
+  it("resend sends a new link while unverified, with the sign-up challenge or for the signed-in user (null)", async () => {
     const { auth } = setup();
     const r = await auth.registerEngineer(ENGINEER);
     if (isForm(r)) throw new Error("expected a user id");
-    await auth.resendEmail(r.userId);
-    await auth.resendEmail("nobody");
+    await auth.resendEmail(r.userId, r.challenge);
+    await auth.resendEmail(r.userId, null);
+    await auth.resendEmail("nobody", r.challenge);
     const links = outbox().filter((m) => m.kind === "verify_email").map((m) => m.link);
-    expect(links).toHaveLength(2);
-    expect(new Set(links).size).toBe(2);
+    expect(links).toHaveLength(3);
+    expect(new Set(links).size).toBe(3);
+  });
+
+  it("resend is bound to the challenge: a bare user id with a wrong or stale challenge sends nothing", async () => {
+    const { auth, clock } = setup();
+    const r = await auth.registerEngineer(ENGINEER);
+    if (isForm(r)) throw new Error("expected a user id");
+    const other = await auth.registerEmployer(EMPLOYER);
+    if (isForm(other)) throw new Error("expected a user id");
+    await auth.resendEmail(r.userId, "f".repeat(48));
+    await auth.resendEmail(r.userId, other.challenge);
+    clock.t += HOUR;
+    await auth.resendEmail(r.userId, r.challenge);
+    expect(outbox().filter((m) => m.kind === "verify_email")).toHaveLength(2); // the two sign-up mails only
   });
 });
 
@@ -207,18 +222,22 @@ describe("MockAuthService password reset", () => {
 
 describe("social sign-up (mock)", () => {
   it("a new social user has no role until completeSocialSignup", async () => {
-    const { auth } = setup();
-    const id = createSocialUser("google");
+    const { auth, clock } = setup();
+    const { userId: id, challenge } = createSocialUser("google", clock.t);
     expect(usersInStore(getStore()).get(id)).toMatchObject({ emailVerified: true });
     // No password: the account cannot be reached through the password form.
     expect((await auth.authenticate(`${id}@social.example.com`, DEMO_PASSWORD)).status).toBe("invalid");
-    await auth.completeSocialSignup(id, "employer");
+    expect(await auth.completeSocialSignup(id, "employer", "f".repeat(48))).toBe(false);
+    expect(usersInStore(getStore()).get(id)!.role).toBe("engineer");
+    expect(await auth.completeSocialSignup(id, "employer", challenge)).toBe(true);
     expect(usersInStore(getStore()).get(id)).toMatchObject({ role: "employer", companyRole: "owner", company: null });
+    expect(await auth.completeSocialSignup(id, "engineer", challenge)).toBe(false); // spent
   });
 
   it("completeSocialSignup cannot change the role of an existing account", async () => {
-    const { auth } = setup();
-    await auth.completeSocialSignup(DEMO_ACCOUNTS.engineer.user.id, "employer");
+    const { auth, clock } = setup();
+    const { challenge } = createSocialUser("google", clock.t);
+    expect(await auth.completeSocialSignup(DEMO_ACCOUNTS.engineer.user.id, "employer", challenge)).toBe(false);
     expect(usersInStore(getStore()).get(DEMO_ACCOUNTS.engineer.user.id)!.role).toBe("engineer");
   });
 });

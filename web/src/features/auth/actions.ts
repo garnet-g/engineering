@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import type { CurrentUser, Role } from "@/contracts/auth";
 import { fromZodError, type FormState } from "@/contracts/core";
 import { takeCooldown } from "@/lib/auth/cooldown";
-import { currentPage, publicActionGuard, requireUser } from "@/lib/auth/guards";
+import { currentPage, identifierLimit, publicActionGuard, requireUser, type PublicActionGate } from "@/lib/auth/guards";
 import { loginUrl, safeNext } from "@/lib/auth/safe-next";
 import { countPendingTry, endSession, getSession, readPending, startPending, startSession } from "@/lib/auth/session";
 import { href, roleDashboard } from "@/lib/routes";
@@ -25,7 +25,9 @@ import {
 import { withFloor } from "./timing";
 
 // Every action here calls a guard as its first statement: publicActionGuard (a per-client limit) for
-// the public steps, requireUser for logout. Passwords, codes and tokens are never put back into the
+// the public steps, requireUser for logout. Sign-up, reset requests and resends are also limited per
+// email, phone or account (identifierLimit), quietly: over the limit the visitor gets the usual
+// answer and nothing is sent, so the limit cannot be used to find out who has an account. Passwords, codes and tokens are never put back into the
 // returned FormState: only the fields listed for each form are echoed.
 
 /** Wrong codes allowed in one pending sign-in before it ends (the service also locks the account). */
@@ -37,6 +39,7 @@ const MSG = {
   busy: "Something went wrong on our side. Try again in a minute.",
   wrongCode: "That code did not work. Check it and try again.",
   badLink: "This reset link has expired or is not valid. Ask for a new one.",
+  signupExpired: "This sign-up has expired. Continue with Google or LinkedIn again.",
   adminNeeds2fa: "Admin accounts must use two-factor sign-in. Contact support to set it up.",
   forgot: "If an account uses that email address or phone number, we have sent it a link to reset the password. The link works for 1 hour.",
   resentEmail: "We sent a new link. It can take a minute or two to arrive.",
@@ -167,16 +170,17 @@ const EMPLOYER_FIELDS = ["contactName", "email", "phone", "companyName", "regist
  * page. An email or phone already in use looks exactly the same to the visitor (the owner is
  * emailed instead), so sign-up cannot be used to find out who has an account.
  */
-async function afterSignup(userId: string | null): Promise<never> {
-  await startPending("verify_email", userId ? { userId } : {});
+async function afterSignup(created: { userId: string; challenge: string } | null): Promise<never> {
+  await startPending("verify_email", created ? { userId: created.userId, token: created.challenge } : {});
   redirect(href("auth.verify_email_pending"));
 }
 
+/** The shared sign-up steps. The caller passes its own publicActionGuard("signup") result. */
 async function register(
+  gate: PublicActionGate,
   kind: "engineer" | "employer",
   fd: FormData,
 ): Promise<FormState> {
-  const gate = await publicActionGuard("signup");
   const values = pick(fd, kind === "engineer" ? ENGINEER_FIELDS : EMPLOYER_FIELDS);
   if (!gate.allowed) return fail(values, tooMany("sign-ups from here", gate.retryAfter));
   const trap = fd.get(HONEYPOT);
@@ -184,14 +188,14 @@ async function register(
 
   const input = { ...values, password: str(fd, "password") };
   const services = await getServices();
-  let created: { userId: string } | FormState;
+  let created: { userId: string; challenge: string } | FormState | null;
   if (kind === "engineer") {
     const parsed = registerEngineerSchema.safeParse(input);
     if (!parsed.success) return fromZodError(parsed.error, values);
     const { terms: _t, ...rest } = parsed.data;
     void _t;
     try {
-      created = await withFloor(() => services.auth.registerEngineer({ ...rest, acceptedTerms: true }));
+      created = await withFloor(async () => (signupAllowed(rest.email, rest.phone) ? services.auth.registerEngineer({ ...rest, acceptedTerms: true }) : null));
     } catch {
       return fail(values, MSG.busy);
     }
@@ -201,26 +205,39 @@ async function register(
     const { terms: _t, ...rest } = parsed.data;
     void _t;
     try {
-      created = await withFloor(() => services.auth.registerEmployer({ ...rest, acceptedTerms: true }));
+      created = await withFloor(async () => (signupAllowed(rest.email, rest.phone) ? services.auth.registerEmployer({ ...rest, acceptedTerms: true }) : null));
     } catch {
       return fail(values, MSG.busy);
     }
   }
-  if (!isFormState(created)) return afterSignup(created.userId);
-  // Email or phone in use: the same answer as a new account (see afterSignup). Other errors are the visitor's to fix.
-  const fields = Object.keys(created.errors);
-  if (fields.length > 0 && fields.every((f) => f === "email" || f === "phone") && created.formErrors.length === 0) return afterSignup(null);
-  return { status: "error", values, errors: created.errors, formErrors: created.formErrors };
+  if (created === null) return afterSignup(null); // over the per-identifier limit: looks like any sign-up
+  if (!isFormState(created)) return afterSignup(created);
+  // Email or phone errors from the service mean "in use" (their format was checked above): never
+  // shown, whatever else is wrong. With nothing else left, the same answer as a new account.
+  const { email: _e, phone: _p, ...errors } = created.errors;
+  void _e;
+  void _p;
+  if (Object.keys(errors).length === 0 && created.formErrors.length === 0) return afterSignup(null);
+  return { status: "error", values, errors, formErrors: created.formErrors };
+}
+
+/** Counts this sign-up against both its email and its phone number (3 an hour each). */
+function signupAllowed(email: string, phone: string): boolean {
+  const byEmail = identifierLimit("signup", email);
+  const byPhone = identifierLimit("signup", phone);
+  return byEmail && byPhone;
 }
 
 /** A04 engineer sign-up. Does not sign in: the A07 page asks for the emailed link. */
 export async function registerEngineerAction(_prev: FormState, fd: FormData): Promise<FormState> {
-  return register("engineer", fd);
+  const gate = await publicActionGuard("signup");
+  return register(gate, "engineer", fd);
 }
 
 /** A05 employer sign-up (the contact becomes the company's owner). As registerEngineerAction. */
 export async function registerEmployerAction(_prev: FormState, fd: FormData): Promise<FormState> {
-  return register("employer", fd);
+  const gate = await publicActionGuard("signup");
+  return register(gate, "employer", fd);
 }
 
 /**
@@ -235,19 +252,23 @@ export async function completeAction(_prev: FormState, fd: FormData): Promise<Fo
   if (!gate.allowed) return fail(values, tooMany("attempts", gate.retryAfter));
   const parsed = completeSchema.safeParse(values);
   if (!parsed.success) return fromZodError(parsed.error, values);
+  if (!pending.token) return fail(values, MSG.signupExpired);
+  let ok: boolean;
   try {
-    await (await getServices()).auth.completeSocialSignup(pending.userId, parsed.data.role);
+    ok = await (await getServices()).auth.completeSocialSignup(pending.userId, parsed.data.role, pending.token);
   } catch {
     return fail(values, MSG.busy);
   }
+  if (!ok) return fail(values, MSG.signupExpired);
   await startSession(pending.userId);
   redirect(safeNext(pending.next, onboarding(parsed.data.role)));
 }
 
 /**
- * Send another verify-email link (A07) or phone code (A08), at most once a minute per account.
- * Email: the signed-in user, or the visitor who just signed up (a duplicate sign-up gets the same
- * answer and nothing is sent). Phone: signed-in users only.
+ * Send another verify-email link (A07) or phone code (A08), at most once a minute and 3 times in
+ * 10 minutes per account (past that: the same answer, nothing sent). Email: the signed-in user, or
+ * the visitor who just signed up, bound to that sign-up's challenge (a duplicate sign-up gets the
+ * same answer and nothing is sent). Phone: signed-in users only.
  */
 export async function resendAction(_prev: FormState, fd: FormData): Promise<FormState> {
   const gate = await publicActionGuard("resend");
@@ -256,6 +277,8 @@ export async function resendAction(_prev: FormState, fd: FormData): Promise<Form
   if (!gate.allowed) return fail(values, tooMany("requests", gate.retryAfter));
 
   let userId: string | null = gate.user?.id ?? null;
+  // null: the signed-in user (the service checks their session); else the sign-up's challenge.
+  let challenge: string | null = null;
   let key: string;
   if (gate.user) {
     key = `${channel}:${gate.user.id}`;
@@ -264,7 +287,8 @@ export async function resendAction(_prev: FormState, fd: FormData): Promise<Form
   } else {
     const pending = await readPending("verify_email");
     if (!pending) redirect(loginUrl(href("auth.verify_email_pending")));
-    userId = pending.userId ?? null;
+    userId = pending.userId && pending.token ? pending.userId : null;
+    challenge = pending.token ?? null;
     key = `email:${userId ?? `signup:${(await getSession()).csrf ?? ""}`}`;
   }
   const wait = takeCooldown(key);
@@ -272,9 +296,9 @@ export async function resendAction(_prev: FormState, fd: FormData): Promise<Form
   try {
     const auth = (await getServices()).auth;
     await withFloor(async () => {
-      if (!userId) return;
+      if (!userId || !identifierLimit("resend", key)) return;
       if (channel === "phone") await auth.sendPhoneOtp(userId);
-      else await auth.resendEmail(userId);
+      else await auth.resendEmail(userId, challenge);
     });
   } catch {
     return fail(values, MSG.busy);
@@ -300,7 +324,10 @@ export async function verifyPhoneAction(_prev: FormState, fd: FormData): Promise
   redirect(onboarding(user.role));
 }
 
-/** A09 forgot password: one neutral answer whether or not an account matches. */
+/**
+ * A09 forgot password: one neutral answer whether or not an account matches, and also once the
+ * identifier has had 3 requests in the hour (then nothing is sent).
+ */
 export async function forgotAction(_prev: FormState, fd: FormData): Promise<FormState> {
   const gate = await publicActionGuard("forgot");
   const values = { identifier: str(fd, "identifier") };
@@ -308,7 +335,9 @@ export async function forgotAction(_prev: FormState, fd: FormData): Promise<Form
   const parsed = forgotSchema.safeParse(values);
   if (!parsed.success) return fromZodError(parsed.error, values);
   try {
-    await withFloor(async () => (await getServices()).auth.requestPasswordReset(parsed.data.identifier));
+    await withFloor(async () => {
+      if (identifierLimit("forgot", parsed.data.identifier)) await (await getServices()).auth.requestPasswordReset(parsed.data.identifier);
+    });
   } catch {
     return fail(values, MSG.busy);
   }
