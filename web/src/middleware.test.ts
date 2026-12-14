@@ -301,6 +301,18 @@ describe("middleware: guarded areas", () => {
     expect(res.status).toBe(403);
     expect(rewriteOf(res)).toBe(`${BASE}/forbidden`);
   });
+
+  it.each([
+    ["/too-many-requests", 429],
+    ["/TOO-MANY-REQUESTS", 429],
+    ["/maintenance", 503],
+    ["/maintenance/", 503],
+  ])("%s answers %i, with Retry-After", async (path, status) => {
+    const res = await middleware(authReq(path));
+    expect(res.status).toBe(status);
+    expect(rewriteOf(res)).toBe(`${BASE}${path.toLowerCase().replace(/\/$/, "")}`);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
 });
 
 describe("middleware: /dev", () => {

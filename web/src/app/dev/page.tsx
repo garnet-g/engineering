@@ -31,6 +31,20 @@ export const dynamic = "force-dynamic";
 
 const TITLE = "Dev tools";
 
+/** Fixture handles and slugs (src/mock/fixtures) for quick checks; pages may not import src/mock. */
+const STATE_LINKS: [string, string][] = [
+  ["Profile: public, contact shown", href("profiles.public", { handle: "amina-otieno" })],
+  ["Profile: public, contact hidden (demo engineer)", href("profiles.public", { handle: "wanjiru-kamau" })],
+  ["Profile: verified employers only", href("profiles.public", { handle: "mercy-njeri" })],
+  ["Profile: hidden (404)", href("profiles.public", { handle: "james-mwangi" })],
+  ["403 No access", href("errors.forbidden")],
+  ["404 Not found", "/no-such-page"],
+  ["410 Closed job", href("jobs.detail", { slug: "site-engineer-drainage-kilele-construction" })],
+  ["429 Too many requests", href("errors.too_many")],
+  ["503 Maintenance", href("errors.maintenance")],
+  ["Checkout stub", href("billing.checkout", { plan: "growth" })],
+];
+
 function Panel({ id, title, text, children }: { id: string; title: string; text?: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="rounded-card border border-line bg-white p-5 sm:p-6">
@@ -145,6 +159,18 @@ export default async function DevPage() {
           </Link>
         </Panel>
       </div>
+
+      <Panel id="dev-states" title="States to check" text="Profiles in each visibility state and the error pages. Sign in as an employer to open the employers-only profile.">
+        <ul className="grid gap-x-6 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          {STATE_LINKS.map(([label, to]) => (
+            <li key={to}>
+              <Link href={to} className="inline-flex min-h-11 items-center underline underline-offset-2">
+                {label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Panel>
     </div>
   );
 

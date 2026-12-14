@@ -94,6 +94,16 @@ function matches(job: JobDetail, f: JobFilters, now: Date): boolean {
   return true;
 }
 
+/**
+ * Live jobs (the same rule as search: scenarios and take-downs applied), newest first, as summaries
+ * with `saved` set for `viewerId`. For the other mock services (employer pages, counts).
+ */
+export function liveSummaries(ctx: MockContext, viewerId: string | null): JobSummary[] {
+  const s = getStore();
+  const saved = savedBy(s, viewerId);
+  return liveJobs(ctx, s).map((j) => summary(j, saved));
+}
+
 function citySlug(city: string): string {
   return city.toLowerCase().replace(/\s+/g, "-");
 }

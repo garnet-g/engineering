@@ -6,6 +6,7 @@ import { SESSION_COOKIE } from "@/lib/auth/session";
 import { MockAuthService } from "@/mock/services/auth";
 import { resetStore } from "@/mock/store";
 import { logoutAction } from "./actions";
+import { LOGOUT_TIMEOUT_MS } from "./logout";
 
 beforeEach(() => {
   vi.stubEnv("SERVICES", "mock");
@@ -33,6 +34,39 @@ describe("logoutAction", () => {
     expect(await redirectTarget(() => logoutAction())).toBe("/?signed_out=1");
     expect(logout).toHaveBeenCalledWith(data.sid);
     expect(mockCookies()).not.toHaveProperty(SESSION_COOKIE);
+  });
+
+  it("a backend logout that hangs does not hold up signing out: the cookie is cleared after about 2 s", async () => {
+    expect(LOGOUT_TIMEOUT_MS).toBe(2000);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const logout = vi.spyOn(MockAuthService.prototype, "logout").mockReturnValue(new Promise<void>(() => {}));
+      setMockCookies((await sessionCookieFor("engineer")).jar);
+      let done = false;
+      const target = redirectTarget(() => logoutAction()).finally(() => (done = true));
+      // The session is unsealed (real async crypto) before the backend is called and the timer starts.
+      while (logout.mock.calls.length === 0) await new Promise((r) => setImmediate(r));
+      await vi.advanceTimersByTimeAsync(LOGOUT_TIMEOUT_MS - 1);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await target).toBe("/?signed_out=1");
+      expect(logout).toHaveBeenCalledTimes(1);
+      expect(mockCookies()).not.toHaveProperty(SESSION_COOKIE);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a quick backend logout does not wait for the timeout", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      setMockCookies((await sessionCookieFor("engineer")).jar);
+      expect(await redirectTarget(() => logoutAction())).toBe("/?signed_out=1");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a failed backend logout still clears the cookie", async () => {

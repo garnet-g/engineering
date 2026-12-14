@@ -26,4 +26,14 @@ export const ENDPOINTS: Endpoint[] = [
   { service: "jobs", method: "cityCounts", http: "GET", path: "/jobs/city-counts", auth: "none", response: "CityCount[]" },
   { service: "jobs", method: "hiringCompanies", http: "GET", path: "/companies/hiring", auth: "none", request: "n (query)", response: "CompanyRef[]" },
   { service: "jobs", method: "toggleSaved", http: "POST", path: "/me/saved-jobs/{jobId}/toggle", auth: "engineer", response: "{ saved: boolean } (404 unless the job is live)" },
+  // profiles: the backend filters by the session token's user (anonymous without one).
+  { service: "profiles", method: "getPublic", http: "GET", path: "/engineers/{handle}", auth: "none", response: "EngineerProfile, already filtered for the viewer (404 when unknown or not visible to the viewer)" },
+  // employers
+  { service: "employers", method: "directory", http: "GET", path: "/companies", auth: "none", request: "q, page (query)", response: "Page<Company>" },
+  { service: "employers", method: "getPublic", http: "GET", path: "/companies/{slug}", auth: "none", response: "Company (404 when unknown)" },
+  { service: "employers", method: "publicJobs", http: "GET", path: "/companies/{slug}/jobs", auth: "none", response: "JobSummary[] (live only; empty when unknown)" },
+  // plans
+  { service: "plans", method: "plans", http: "GET", path: "/plans", auth: "none", response: "Plan[]" },
+  // admin
+  { service: "admin", method: "submitContact", http: "POST", path: "/contact", auth: "none", request: "ContactMessage", response: "204" },
 ];

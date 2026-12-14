@@ -2,7 +2,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { request as pwRequest, test, expect, type APIRequestContext } from "@playwright/test";
-import { BASE_URL, loginAs } from "./helpers";
+import { BASE_URL, loginAs, setScenarios } from "./helpers";
 import { EVERYONE, EXEMPT, MANIFEST, type Who } from "./manifest";
 
 const APP_DIR = fileURLToPath(new URL("../src/app", import.meta.url));
@@ -74,3 +74,47 @@ function checkSignedIn(who: Who, path: string, headers: Record<string, string>, 
   const cc = headers["cache-control"] ?? "";
   if (!cc.includes("no-store")) failures.push(`${path} as ${who}: cache-control "${cc}"`);
 }
+
+test.describe("error boundary", () => {
+  test("server_error scenario renders error boundary", async () => {
+    const ctx: APIRequestContext = await pwRequest.newContext({ baseURL: BASE_URL });
+    try {
+      await setScenarios(ctx, ["server_error"]);
+      for (const path of ["/companies", "/companies/mara-structures", "/engineers/amina-otieno", "/pricing", "/contact?topic=report&job=electrical-design-engineer-savanna-grid", "/sitemap.xml"]) {
+        const res = await ctx.get(path, { maxRedirects: 0 });
+        expect(res.status(), path).toBe(500);
+      }
+      // A 404 must not become a 500 because the header could not read the user.
+      expect((await ctx.get("/no-such-page", { maxRedirects: 0 })).status()).toBe(404);
+    } finally {
+      await setScenarios(ctx, []);
+      await ctx.dispose();
+    }
+  });
+
+  test("the error boundary is the public shell with Try again and a way home", async ({ page }) => {
+    await setScenarios(page, ["server_error"]);
+    try {
+      await page.goto("/companies");
+      await expect(page.getByRole("heading", { level: 1, name: "Something went wrong" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+      await expect(page.locator("main").getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+      await expect(page.getByRole("banner")).toBeVisible();
+    } finally {
+      await setScenarios(page, []);
+    }
+  });
+});
+
+test("429 and maintenance carry Retry-After", async () => {
+  const ctx = await pwRequest.newContext({ baseURL: BASE_URL });
+  try {
+    for (const [path, status] of [["/too-many-requests", 429], ["/maintenance", 503]] as const) {
+      const res = await ctx.get(path, { maxRedirects: 0 });
+      expect(res.status()).toBe(status);
+      expect(Number(res.headers()["retry-after"])).toBeGreaterThan(0);
+    }
+  } finally {
+    await ctx.dispose();
+  }
+});

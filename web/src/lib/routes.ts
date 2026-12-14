@@ -79,6 +79,8 @@ export const ROUTES = {
   "dev.styleguide": "/dev/styleguide",
   "dev.styleguide_shell": "/dev/styleguide/:shell",
   "errors.forbidden": "/forbidden",
+  "errors.too_many": "/too-many-requests",
+  "errors.maintenance": "/maintenance",
 } as const satisfies Record<string, string>;
 
 export type RouteName = keyof typeof ROUTES;

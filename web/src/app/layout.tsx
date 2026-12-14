@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { SkipLink } from "@/components/layout/SkipLink";
+import { siteUrl } from "@/lib/site-url";
 import "./globals.css";
 
 const heading = localFont({
@@ -16,15 +17,6 @@ const body = localFont({
   weight: "100 1000",
   display: "swap",
 });
-
-/** Absolute base for canonical and Open Graph URLs: SITE_URL, else the local dev server. */
-function siteUrl(): URL {
-  try {
-    return new URL(process.env.SITE_URL || "http://localhost:3000");
-  } catch {
-    return new URL("http://localhost:3000");
-  }
-}
 
 export const metadata: Metadata = {
   metadataBase: siteUrl(),

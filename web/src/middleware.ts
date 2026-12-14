@@ -18,6 +18,11 @@ export const STATUS_TIMEOUT_MS = 1500;
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 // A path that no page answers: rewriting there renders the not-found page with 404.
 const NOT_FOUND_PATH = "/_not-found";
+/** Error pages served with their status (pages cannot set one), and a Retry-After in seconds. */
+const STATUS_PAGES: Record<string, { code: number; retryAfter: number }> = {
+  [href("errors.too_many")]: { code: 429, retryAfter: 60 },
+  [href("errors.maintenance")]: { code: 503, retryAfter: 600 },
+};
 
 function decodeSlug(raw: string): string | null {
   try {
@@ -112,8 +117,15 @@ async function route(req: NextRequest, forward: Headers): Promise<NextResponse> 
     return isMockMode() ? NextResponse.next({ request: { headers: forward } }) : rewrite(NOT_FOUND_PATH, 404);
   }
 
-  // 3. The 403 page answers 403 however it is reached.
-  if (normalisePath(pathname) === href("errors.forbidden")) return rewrite(href("errors.forbidden"), 403);
+  // 3. The error pages answer with their own status however they are reached.
+  const normal = normalisePath(pathname).replace(/(.)\/$/, "$1");
+  if (normal === href("errors.forbidden")) return rewrite(href("errors.forbidden"), 403);
+  const status = STATUS_PAGES[normal];
+  if (status) {
+    const res = rewrite(normal, status.code);
+    res.headers.set("Retry-After", String(status.retryAfter));
+    return res;
+  }
 
   // 4. Guarded areas, for every request (a Next-Action header changes how a refusal looks, never
   //    whether the rules run). A genuine action gets a refusal its client can follow; the action's
@@ -159,7 +171,7 @@ async function route(req: NextRequest, forward: Headers): Promise<NextResponse> 
 
 /**
  * First gate for every page and route (Node runtime, so it reads the same mock store and session
- * secret as render). In order: the origin check on unsafe methods, the /dev gate, the 403 page,
+ * secret as render). In order: the origin check on unsafe methods, the /dev gate, the 403, 429 and 503 pages,
  * ROUTE_RULES (anonymous: login with a safeNext'd `next`; wrong role: 403 rewrite), signed-in
  * visits to /login, and the 410 rewrite for gone jobs. Every response to a request carrying
  * `ec_session` is `Cache-Control: private, no-store`; without it, `x-ec-public: 1` (the service

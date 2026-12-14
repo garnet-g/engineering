@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ErrorPanel } from "@/components/layout/ErrorPanel";
 import { PublicShell } from "@/components/layout/PublicShell";
 import { Button } from "@/components/ui/Button";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -24,28 +25,29 @@ export default async function ForbiddenPage({ searchParams }: Props) {
   const message = typeof reason === "string" && Object.hasOwn(REASONS, reason) ? REASONS[reason] : null;
   return (
     <PublicShell user={user}>
-      <div className="mx-auto w-full max-w-[1240px] px-4 sm:px-6">
-        <div className="mx-auto my-10 max-w-[560px] rounded-card border border-line bg-white p-6 text-center sm:my-16 sm:p-8">
-          <p className="font-heading text-5xl font-extrabold text-accent-dark">403</p>
-          <h1 className="mt-3 text-[28px] font-extrabold leading-tight">You do not have access to this page</h1>
-          <p className="mt-3 text-muted">
-            {message ??
-              (user
-                ? "Your account cannot open this page. If you think it should, ask your company owner or contact us."
-                : "Log in with an account that can open this page.")}
-          </p>
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
+      <ErrorPanel
+        code="Error 403"
+        title="You do not have access to this page"
+        actions={
+          <>
             {user ? (
               <Button href={roleDashboard(user.role)}>Go to your dashboard</Button>
             ) : (
               <Button href={href("auth.login")}>Log in</Button>
             )}
-            <Button href={href("jobs.list")} variant="secondary">
-              Browse jobs
+            <Button href={href("home.index")} variant="secondary">
+              Home
             </Button>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      >
+        <p>
+          {message ??
+            (user
+              ? "Your account cannot open this page. If you think it should, ask your company owner or contact us."
+              : "Log in with an account that can open this page.")}
+        </p>
+      </ErrorPanel>
     </PublicShell>
   );
 }

@@ -48,6 +48,15 @@ export async function requireUser(next?: string): Promise<CurrentUser> {
 }
 
 /**
+ * The guard for public actions (anyone may call them): the signed-in user or null, never a
+ * redirect. A stale or tampered session is simply nobody. Public Server Actions call it first, so
+ * every action starts with a guard that states who may use it.
+ */
+export async function optionalUser(): Promise<CurrentUser | null> {
+  return getCurrentUser();
+}
+
+/**
  * Signed in with a role other than `roles`: the 403 page, never the login page. Pages cannot set a
  * status; the normal path already got the 403 rewrite from middleware, so this is defence in depth
  * (matcher gaps, Server Actions posted to any path).

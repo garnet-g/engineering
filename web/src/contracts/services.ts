@@ -2,8 +2,12 @@
 /* Service interfaces. Methods are added by later tasks; each gets a doc comment, a mock, an http
    implementation and a row in endpoints.ts. */
 import type { AuthResult, CurrentUser } from "./auth";
+import type { Company } from "./companies";
 import type { Page } from "./core";
 import type { CityCount, CompanyRef, JobDetail, JobFilters, JobStatus, JobSummary } from "./jobs";
+import type { Plan } from "./plans";
+import type { EngineerProfile } from "./profiles";
+import type { ContactMessage } from "./site";
 
 /** Sign-in and the signed-in user. The session keeps only ids; the user is re-read on every request. */
 export interface AuthService {
@@ -74,13 +78,57 @@ export interface JobService {
 }
 
 export interface ApplicationService {}
-export interface ProfileService {}
-export interface EmployerService {}
+
+/** Engineer profiles. */
+export interface ProfileService {
+  /**
+   * The profile with this handle as `viewer` may see it, or null when there is no such profile or
+   * the viewer may not see it (the page answers 404 either way, so a profile's existence never
+   * leaks). `public`: anyone. `employers`: signed-in employers whose company is verified. `hidden`:
+   * only its owner. The owner always sees their own profile. Fields the engineer has not chosen to
+   * show (email, phone, expected salary, current employer) are absent for every viewer, the owner
+   * included, so the page is a true preview. Called by anyone.
+   */
+  getPublic(handle: string, viewer: CurrentUser | null): Promise<EngineerProfile | null>;
+}
+
+/** Employers' public pages and the employer directory. */
+export interface EmployerService {
+  /**
+   * Employers whose name or industry contains every word of `q` (case-insensitive; empty matches
+   * all), by name, 12 a page. A page beyond the last is clamped to the last; the returned `page` is
+   * the one served. Called by anyone.
+   */
+  directory(q: string, page: number): Promise<Page<Company>>;
+
+  /** The employer with this slug, or null for an unknown slug. Called by anyone. */
+  getPublic(slug: string): Promise<Company | null>;
+
+  /**
+   * The employer's live jobs, newest first (none for an unknown slug). `viewerId` only sets each
+   * job's `saved` flag (the http backend reads the viewer from the session token). Called by anyone.
+   */
+  publicJobs(slug: string, viewerId?: string | null): Promise<JobSummary[]>;
+}
+
 export interface MessagingService {}
 export interface NotificationService {}
 export interface UploadService {}
-export interface PlanService {}
-export interface AdminService {}
+
+/** Plans for the pricing page. This app never takes money; checkout is the billing service's. */
+export interface PlanService {
+  /** Every plan: engineer plans first, then employer plans, each cheapest first. Called by anyone. */
+  plans(): Promise<Plan[]>;
+}
+
+/** Admin work. Task 15 adds the queues. */
+export interface AdminService {
+  /**
+   * Keep a contact form message for the team; reports about a job listing go to moderation. The
+   * input is already validated. Called by anyone (the contact form).
+   */
+  submitContact(message: ContactMessage): Promise<void>;
+}
 
 export type Services = {
   auth: AuthService;
