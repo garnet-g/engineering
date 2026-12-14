@@ -14,16 +14,16 @@ Last updated 14 December 2026. The frontend is built task by task from the [buil
 | 6 | Company pages, engineer profiles, pricing, about, help, contact, terms, privacy, error pages, sitemap |
 | 7 | Log in, sign up, two-step codes, email and phone checks, password reset, per-account sign-in limits |
 | 8 | File uploads, profile builder, applying for jobs |
+| 9 | Engineer dashboard, my applications, saved jobs, job alerts |
 
 ## In progress
 
-Task 9: engineer area — applications, saved jobs, job alerts.
+Task 10: notifications and settings.
 
 ## Still to build
 
 | Task | What it covers |
 |---|---|
-| 10 | Notifications and settings |
 | 11 | Messages and interviews |
 | 12 | Employer dashboard, company setup, team |
 | 13 | Employer job posting |
