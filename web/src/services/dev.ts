@@ -6,9 +6,19 @@ import { getSession } from "@/lib/auth/session";
 import { isMockMode } from "@/lib/mode";
 import { createMockServices } from "@/mock";
 import { mockNow } from "@/mock/clock";
-import { DEMO_ACCOUNTS, DEMO_PASSWORD, isAccountKey, type AccountKey, type DemoAccount } from "@/mock/fixtures/users";
+import {
+  DEMO_ACCOUNTS,
+  DEMO_CODE,
+  DEMO_PASSWORD,
+  DEMO_RECOVERY_CODE,
+  DEMO_VERIFY_TOKEN,
+  EXPIRED_RESET_TOKEN,
+  EXPIRED_VERIFY_TOKEN,
+  isAccountKey, type AccountKey, type DemoAccount } from "@/mock/fixtures/users";
+import { createSocialUser, outboxInStore, type OutboxEntry } from "@/mock/services/auth";
 import { SCENARIO_FLAGS, parseScenarioCookie, type ScenarioFlag } from "@/mock/scenarios";
-import { resetStore } from "@/mock/store";
+import { getStore, resetStore } from "@/mock/store";
+import { href } from "@/lib/routes";
 
 /**
  * The /dev toolbar's way into the mock host. Pages and actions may not import src/mock (lint rule),
@@ -16,7 +26,7 @@ import { resetStore } from "@/mock/store";
  * answers 404 (notFound) unless mock services are in use: none of this exists otherwise.
  */
 
-export type { AccountKey, DemoAccount, ScenarioFlag };
+export type { AccountKey, DemoAccount, OutboxEntry, ScenarioFlag };
 export const SCENARIO_COOKIE = "dev_scenario";
 
 export const SCENARIO_LABELS: Record<ScenarioFlag, string> = {
@@ -84,4 +94,34 @@ export async function toolbarUser(cookie: string | undefined): Promise<CurrentUs
 export function resetMockStore(): void {
   mockOnly();
   resetStore();
+}
+
+/** The codes every mock authenticator app and text message "shows". */
+export function demoCodes(): { code: string; recovery: string } {
+  mockOnly();
+  return { code: DEMO_CODE, recovery: DEMO_RECOVERY_CODE };
+}
+
+/** What the mock sent (verify and reset links, texts), newest first. /dev is the mock inbox. */
+export function mockOutbox(): OutboxEntry[] {
+  mockOnly();
+  return [...outboxInStore(getStore())].reverse();
+}
+
+/** Mock stand-in for a social provider callback: a new account with no role yet. Returns its id. */
+export function mockSocialSignup(provider: "google" | "linkedin"): string {
+  mockOnly();
+  return createSocialUser(provider);
+}
+
+/** Seeded email links in each state, for checking A07 and A10 by hand. */
+export function demoAuthLinks(): [string, string][] {
+  mockOnly();
+  return [
+    ["Verify email: ok", href("auth.verify_email", { token: DEMO_VERIFY_TOKEN })],
+    ["Verify email: expired", href("auth.verify_email", { token: EXPIRED_VERIFY_TOKEN })],
+    ["Verify email: invalid", href("auth.verify_email", { token: "no-such-link-0000000000000000" })],
+    ["Reset password: expired link", href("auth.reset", { token: EXPIRED_RESET_TOKEN })],
+    ["Reset password: malformed link", href("auth.reset", { token: "x" })],
+  ];
 }

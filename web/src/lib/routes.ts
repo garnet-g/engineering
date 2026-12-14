@@ -34,6 +34,7 @@ export const ROUTES = {
   "auth.forgot": "/forgot-password",
   "auth.reset": "/reset-password/:token",
   "auth.logout": "/logout",
+  "auth.oauth": "/oauth/:provider",
   // engineer area
   "engineer.dashboard": "/me",
   "profiles.overview": "/me/profile",

@@ -5,6 +5,7 @@ import { STRETCHED } from "@/components/cards/CompanyCard";
 import { CompanyTile } from "@/components/cards/CompanyTile";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Toast } from "@/components/ui/Toast";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { DEFAULT_FILTERS, DISCIPLINES, LOCATIONS, type Discipline } from "@/contracts/jobs";
@@ -49,8 +50,14 @@ function Section({ id, title, link, children }: { id: string; title: string; lin
   );
 }
 
-/** P01 home: search, latest jobs, places, employers hiring and disciplines. Every number comes from the services. */
-export default async function Home() {
+type Props = { searchParams?: Promise<Record<string, string | string[] | undefined>> };
+
+/**
+ * P01 home: search, latest jobs, places, employers hiring and disciplines. Every number comes from
+ * the services. After logout (A11, `signed_out=1`) a signed-out visitor sees a short confirmation.
+ */
+export default async function Home({ searchParams }: Props) {
+  const signedOut = (await searchParams)?.signed_out === "1";
   const { jobs } = await getServices();
   const viewer = await currentViewer();
   const [latest, cities, hiring, byDiscipline] = await Promise.all([
@@ -68,6 +75,11 @@ export default async function Home() {
     <>
       <section className="pb-6 pt-8 md:pb-10 md:pt-16">
         <div className={WRAP}>
+          {signedOut && viewer === "anon" && (
+            <div className="mb-6 max-w-[560px]">
+              <Toast tone="success">You have logged out.</Toast>
+            </div>
+          )}
           <h1 className="max-w-[18ch] text-[clamp(34px,5.5vw,60px)] font-extrabold leading-[1.05]">
             Engineering jobs in Kenya and across Africa.
           </h1>

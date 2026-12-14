@@ -25,9 +25,15 @@ export function resetStore(): void {
   getStore().reset();
 }
 
-/** Register a named seed. It runs now and again on every reset; re-registering a name replaces it. */
+/**
+ * Register a named seed. The first registration runs it at once; every reset runs it again.
+ * Registering a name again replaces the seed for later resets but does not run it: `next dev`
+ * evaluates server modules again whenever it compiles a route, and re-seeding then would wipe live
+ * mock state (a 2FA challenge, a new sign-up, the outbox) in the middle of a flow.
+ */
 export function registerSeed(name: string, seed: Seed): void {
   const store = getStore();
+  const known = store.seeds.has(name);
   store.seeds.set(name, seed);
-  seed(store);
+  if (!known) seed(store);
 }

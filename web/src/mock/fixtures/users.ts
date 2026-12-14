@@ -16,7 +16,17 @@ export function demoPassword(): string | null {
   return isMockMode() ? DEMO_PASSWORD : null;
 }
 
-export type AccountKey = "engineer" | "employer_owner" | "employer_recruiter" | "employer_viewer" | "admin";
+/** Mock only: the code every authenticator app and every text message "shows". Listed on /dev. */
+export const DEMO_CODE = "246810";
+/** Mock only: a recovery code that works for every 2FA account. Listed on /dev. */
+export const DEMO_RECOVERY_CODE = "ECDEMO-2468";
+/** Seeded email links (mock): one that verifies the demo engineer, one past its time. */
+export const DEMO_VERIFY_TOKEN = "demo-verify-link-0001-aaaaaaaaaaaaaaaa";
+export const EXPIRED_VERIFY_TOKEN = "demo-expired-verify-link-0001-bbbbbbbb";
+/** Seeded reset link past its time (mock). */
+export const EXPIRED_RESET_TOKEN = "demo-expired-reset-link-0001-cccccccccc";
+
+export type AccountKey ="engineer" | "employer_owner" | "employer_recruiter" | "employer_viewer" | "admin";
 
 export type DemoAccount = {
   key: AccountKey;

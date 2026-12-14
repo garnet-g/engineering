@@ -18,6 +18,7 @@ export default defineConfig({
   projects: [
     { name: "api", testMatch: /api\.spec\.ts$/ },
     { name: "smoke", testMatch: /(smoke|session)\.spec\.ts$/, use: { ...devices["Desktop Chrome"] } },
+    { name: "flows", testMatch: /flows\.spec\.ts$/, use: { ...devices["Desktop Chrome"] } },
   ],
   webServer: {
     command: `npx next dev -p ${PORT}`,

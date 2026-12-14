@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { getIronSession, unsealData, type IronSession, type SessionOptions } from "iron-session";
 import { cookies } from "next/headers";
+import { safeNext } from "./safe-next";
 import { sessionPassword } from "./secret";
 
 export { sessionPassword };
@@ -14,6 +15,16 @@ export type SessionData = {
   userId?: string;
   /** Password checked, second factor (or role choice) still to come. Not signed in. */
   pendingUserId?: string;
+  /** What the pending visitor still has to do. Set together with `pendingAt`; never with `userId`. */
+  pending?: PendingKind;
+  /** The 2FA challenge from the password step (only verifyTotp accepts it). */
+  pendingToken?: string;
+  /** Where to go once signed in (already through safeNext). */
+  pendingNext?: string;
+  /** When the pending step started (ms since epoch). */
+  pendingAt?: number;
+  /** Wrong codes so far in this pending step. */
+  pendingTries?: number;
   /** Token for `x-csrf-token` on non-action POST route handlers. Rotated with `sid`. */
   csrf?: string;
   /** When this session was started (ms since epoch). */
@@ -72,6 +83,63 @@ export async function startSession(userId: string, opts: { sid?: string } = {}):
   session.userId = userId;
   session.issuedAt = Date.now();
   await session.save();
+}
+
+/**
+ * Steps between "not signed in" and "signed in": a second factor after the password (`2fa`), a role
+ * after a social sign-up (`role`), and the visitor who just signed up and is waiting for the email
+ * (`verify_email`; `pendingUserId` is unset when the address was already in use, which the visitor
+ * must not be able to tell).
+ */
+export type PendingKind = "2fa" | "role" | "verify_email";
+
+/** How long each pending step lasts. */
+export const PENDING_TTL_MS: Readonly<Record<PendingKind, number>> = {
+  "2fa": 10 * 60_000,
+  role: 30 * 60_000,
+  verify_email: 60 * 60_000,
+};
+
+export type Pending = { userId?: string; token?: string; next: string; tries: number };
+
+/**
+ * Start a pending step. Like startSession this rotates: everything in the old session (a signed-in
+ * user included) is dropped and a new `csrf` issued. Nobody is signed in until startSession.
+ */
+export async function startPending(kind: PendingKind, opts: { userId?: string; token?: string; next?: string } = {}): Promise<void> {
+  const session = await getSession();
+  for (const key of Object.keys(session) as (keyof SessionData)[]) delete session[key];
+  session.csrf = token();
+  session.pending = kind;
+  if (opts.userId) session.pendingUserId = opts.userId;
+  if (opts.token) session.pendingToken = opts.token;
+  session.pendingNext = safeNext(opts.next, "");
+  session.pendingAt = Date.now();
+  session.pendingTries = 0;
+  session.issuedAt = session.pendingAt;
+  await session.save();
+}
+
+/** The pending step of `kind` for this request, or null (none, another kind, or past its time). */
+export async function readPending(kind: PendingKind): Promise<Pending | null> {
+  const s = await getSession();
+  if (s.pending !== kind || s.userId || typeof s.pendingAt !== "number") return null;
+  if (Date.now() - s.pendingAt >= PENDING_TTL_MS[kind]) return null;
+  if ((kind === "2fa" || kind === "role") && !s.pendingUserId) return null;
+  return {
+    ...(s.pendingUserId ? { userId: s.pendingUserId } : {}),
+    ...(s.pendingToken ? { token: s.pendingToken } : {}),
+    next: safeNext(s.pendingNext, ""),
+    tries: typeof s.pendingTries === "number" ? s.pendingTries : 0,
+  };
+}
+
+/** Count one wrong code in the pending step; returns the new count. */
+export async function countPendingTry(): Promise<number> {
+  const s = await getSession();
+  s.pendingTries = (typeof s.pendingTries === "number" ? s.pendingTries : 0) + 1;
+  await s.save();
+  return s.pendingTries;
 }
 
 /** Sign out: the cookie is removed. */

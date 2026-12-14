@@ -52,13 +52,15 @@ describe("demo accounts", () => {
 describe("MockAuthService.authenticate", () => {
   it("ok by email (any case) or phone", async () => {
     const { auth } = setup();
-    expect(await auth.authenticate(eng.email.toUpperCase(), PW)).toEqual({ status: "ok", userId: eng.user.id });
+    expect(await auth.authenticate(eng.email.toUpperCase(), PW)).toEqual({ status: "ok", userId: eng.user.id, sessionToken: expect.stringMatching(/^[0-9a-f]{48}$/) });
     expect((await auth.authenticate(` ${eng.phone} `, PW)).status).toBe("ok");
   });
 
   it("admin needs 2FA", async () => {
     const { auth } = setup();
-    expect(await auth.authenticate(DEMO_ACCOUNTS.admin.email, PW)).toEqual({ status: "needs_2fa", userId: DEMO_ACCOUNTS.admin.user.id });
+    const r = await auth.authenticate(DEMO_ACCOUNTS.admin.email, PW);
+    expect(r).toEqual({ status: "needs_2fa", userId: DEMO_ACCOUNTS.admin.user.id, challenge: expect.stringMatching(/^[0-9a-f]{48}$/) });
+    expect(r).not.toHaveProperty("sessionToken");
   });
 
   it("twofa scenario asks every account for a code", async () => {

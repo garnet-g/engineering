@@ -17,6 +17,9 @@ import { isMockMode } from "@/lib/mode";
 import { href } from "@/lib/routes";
 import {
   demoAccounts,
+  demoAuthLinks,
+  demoCodes,
+  mockOutbox,
   demoPasswordForToolbar,
   parseScenarios,
   SCENARIO_COOKIE,
@@ -71,6 +74,9 @@ export default async function DevPage() {
   const scenarioCookie = (await cookies()).get(SCENARIO_COOKIE)?.value;
   const [user, accounts, password, flags] = [await toolbarUser(scenarioCookie), demoAccounts(), demoPasswordForToolbar(), scenarioFlags()];
   const active = parseScenarios(scenarioCookie);
+  const codes = demoCodes();
+  const outbox = mockOutbox();
+  const stateLinks = [...STATE_LINKS, ...demoAuthLinks()];
 
   const body = (
     <div className="grid gap-5">
@@ -129,6 +135,35 @@ export default async function DevPage() {
         </p>
       </Panel>
 
+      <Panel
+        id="dev-inbox"
+        title="Mock inbox"
+        text="What the mock would have emailed or texted, newest first. Sign-up, resend and forgot password add to it; a data reset empties it."
+      >
+        <p className="text-sm">
+          Authenticator and text code: <code className="rounded bg-sand px-1.5 py-0.5 font-semibold">{codes.code}</code>. Recovery code:{" "}
+          <code className="rounded bg-sand px-1.5 py-0.5 font-semibold">{codes.recovery}</code>.
+        </p>
+        {outbox.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">Nothing sent yet.</p>
+        ) : (
+          <ul className="mt-3 grid gap-2 text-sm" aria-label="Sent messages">
+            {outbox.map((m) => (
+              <li key={m.at + m.to + m.kind + (m.link ?? "")} className="rounded-btn border border-line p-3">
+                <span className="font-semibold">{m.kind.replace(/_/g, " ")}</span> to <span className="break-all">{m.to}</span>
+                <span className="block text-muted">{m.text}</span>
+                {m.link && (
+                  // A plain link: a prefetch must never open an emailed link.
+                  <a href={m.link} className="inline-flex min-h-11 items-center break-all underline underline-offset-2">
+                    Open the link
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+
       <Panel id="dev-scenarios" title="Scenarios" text="Force states the mock data does not show by default. Stored in a cookie for this browser.">
         <form action={setScenariosAction}>
           <fieldset>
@@ -162,11 +197,11 @@ export default async function DevPage() {
 
       <Panel id="dev-states" title="States to check" text="Profiles in each visibility state and the error pages. Sign in as an employer to open the employers-only profile.">
         <ul className="grid gap-x-6 text-sm sm:grid-cols-2 lg:grid-cols-3">
-          {STATE_LINKS.map(([label, to]) => (
+          {stateLinks.map(([label, to]) => (
             <li key={to}>
-              <Link href={to} className="inline-flex min-h-11 items-center underline underline-offset-2">
+              <a href={to} className="inline-flex min-h-11 items-center underline underline-offset-2">
                 {label}
-              </Link>
+              </a>
             </li>
           ))}
         </ul>

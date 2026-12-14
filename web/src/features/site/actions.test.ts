@@ -167,7 +167,7 @@ describe("contactAction abuse control", () => {
   });
 
   it("a filled honeypot pretends success and sends nothing", async () => {
-    const r = await contactAction(idleForm(), form({ ...GOOD, company_url_confirm: "http://spam.example" }));
+    const r = await contactAction(idleForm(), form({ ...GOOD, hp_field: "http://spam.example" }));
     expect(r.status).toBe("ok");
     expect(r.message).toMatch(/thank/i);
     expect(contactMessagesInStore(getStore())).toHaveLength(0);

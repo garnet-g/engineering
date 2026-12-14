@@ -49,9 +49,21 @@ export async function requireUser(next?: string): Promise<CurrentUser> {
   redirect(loginUrl(next !== undefined ? safeNext(next, "/") : await currentPage()));
 }
 
-/** Per-client limits for public actions: `max` submissions per `windowMs`. */
+/**
+ * Per-client limits for public actions: `max` submissions per `windowMs`. These sit in front of the
+ * per-account limits the backend (or mock) keeps; sign-in limits are generous because people behind
+ * one address (an office, a mobile carrier) share them.
+ */
 export const PUBLIC_ACTION_LIMITS = {
   contact: { max: 5, windowMs: 10 * 60_000 },
+  login: { max: 30, windowMs: 10 * 60_000 },
+  twofa: { max: 20, windowMs: 10 * 60_000 },
+  signup: { max: 10, windowMs: 10 * 60_000 },
+  complete: { max: 10, windowMs: 10 * 60_000 },
+  forgot: { max: 10, windowMs: 10 * 60_000 },
+  reset: { max: 20, windowMs: 10 * 60_000 },
+  resend: { max: 10, windowMs: 10 * 60_000 },
+  otp: { max: 20, windowMs: 10 * 60_000 },
 } as const;
 
 export type PublicActionKey = keyof typeof PUBLIC_ACTION_LIMITS;

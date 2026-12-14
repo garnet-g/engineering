@@ -23,5 +23,5 @@ export type ContactMessage = {
   userId: string | null;
 };
 
-/** Contact form honeypot field: hidden, so people never fill it; bots that fill every field give themselves away. The name matches no autofill hint, so browsers and password managers leave it empty. */
-export const HONEYPOT = "company_url_confirm";
+/** Contact form honeypot field: hidden, so people never fill it; bots that fill every field give themselves away. The neutral name matches no autofill hint, so browsers and password managers leave it empty. */
+export const HONEYPOT = "hp_field";

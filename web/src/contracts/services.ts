@@ -1,9 +1,17 @@
 /* eslint-disable @typescript-eslint/no-empty-object-type -- interfaces are intentionally empty until later tasks add methods */
 /* Service interfaces. Methods are added by later tasks; each gets a doc comment, a mock, an http
    implementation and a row in endpoints.ts. */
-import type { AuthResult, CurrentUser } from "./auth";
+import type {
+  AuthResult,
+  CurrentUser,
+  RegisterEmployerInput,
+  RegisterEngineerInput,
+  SignupRole,
+  TotpResult,
+  VerifyEmailResult,
+} from "./auth";
 import type { Company } from "./companies";
-import type { Page } from "./core";
+import type { FormState, Page } from "./core";
 import type { CityCount, CompanyRef, JobDetail, JobFilters, JobStatus, JobSummary } from "./jobs";
 import type { Plan } from "./plans";
 import type { EngineerProfile } from "./profiles";
@@ -33,6 +41,71 @@ export interface AuthService {
    * Called by the signed-in user (logout); the cookie is cleared even when this fails.
    */
   logout(sessionToken: string): Promise<void>;
+
+  /**
+   * Create an engineer account (email and phone unverified) and email it a verification link
+   * (valid 24 hours). Returns the new user's id, or a FormState of field errors. An email address
+   * or phone number already in use is reported as an error on `email` or `phone`; the backend also
+   * emails that address's owner. The caller must not show that difference to the visitor (no
+   * account enumeration). Called by anyone (the sign-up form); does not sign anyone in.
+   */
+  registerEngineer(values: RegisterEngineerInput): Promise<{ userId: string } | FormState>;
+
+  /**
+   * Create an employer account and its company (unverified; the contact is the owner) and email a
+   * verification link. Same results and duplicate rules as `registerEngineer`. Called by anyone.
+   */
+  registerEmployer(values: RegisterEmployerInput): Promise<{ userId: string } | FormState>;
+
+  /**
+   * Check a second factor after `authenticate` answered `needs_2fa`. `code` is a 6-digit TOTP code
+   * or a one-time recovery code; `challenge` is the one `authenticate` returned (10 minutes). On
+   * success returns the new backend session; a wrong code, a stale challenge, or a user locked after
+   * 5 wrong codes in 15 minutes (locked for 15 minutes) gives null, never saying which. Called by
+   * the frontend for a visitor whose password was just checked.
+   */
+  verifyTotp(userId: string, code: string, challenge: string | null): Promise<TotpResult | null>;
+
+  /**
+   * Verify the email address a link was sent to. `ok` also for a link already used while it is
+   * still in time (mail scanners open links first). `expired` past 24 hours; `invalid` for any
+   * unknown token. Called by anyone holding the link.
+   */
+  verifyEmail(token: string): Promise<VerifyEmailResult>;
+
+  /**
+   * Send a fresh verification link to the user's email address (earlier links stay valid). Does
+   * nothing when the address is already verified or the user is unknown. Called for a signed-in
+   * user, or the visitor who just signed up.
+   */
+  resendEmail(userId: string): Promise<void>;
+
+  /** Text a 6-digit code (valid 10 minutes) to the user's phone number. Called by the signed-in user. */
+  sendPhoneOtp(userId: string): Promise<void>;
+
+  /**
+   * Check the code texted by `sendPhoneOtp` and mark the phone verified. False for a wrong or old
+   * code and while locked (5 wrong codes in 15 minutes lock for 15 minutes). Called by the signed-in user.
+   */
+  verifyPhone(userId: string, code: string): Promise<boolean>;
+
+  /**
+   * Email a password reset link (valid 1 hour) when `identifier` (email or phone) names an account;
+   * otherwise nothing. Same answer and similar timing either way. Called by anyone.
+   */
+  requestPasswordReset(identifier: string): Promise<void>;
+
+  /**
+   * Set a new password with a reset link's token. False for an unknown, used or expired token.
+   * On success the token is spent and every session of that user is ended. Called by anyone holding the link.
+   */
+  resetPassword(token: string, password: string): Promise<boolean>;
+
+  /**
+   * Give a new social sign-in account its role (it had none) and record that the terms were
+   * accepted. Called for the visitor whose social sign-in just created the account.
+   */
+  completeSocialSignup(userId: string, role: SignupRole): Promise<void>;
 }
 
 /**

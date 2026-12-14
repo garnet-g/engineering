@@ -44,4 +44,14 @@ describe("store", () => {
     });
     expect(getStore().data["late"]).toBe(1);
   });
+
+  it("registering a seed again (a module evaluated again, as next dev does on each compile) keeps live data", () => {
+    (getStore().data["numbers"] as number[]).push(4);
+    registerSeed("test.numbers", (s) => {
+      s.data["numbers"] = [9];
+    });
+    expect(getStore().data["numbers"]).toEqual([1, 2, 3, 4]);
+    resetStore(); // the new seed is the one a reset uses
+    expect(getStore().data["numbers"]).toEqual([9]);
+  });
 });
