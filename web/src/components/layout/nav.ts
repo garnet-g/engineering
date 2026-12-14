@@ -22,6 +22,7 @@ export function engineerNav(user: CurrentUser): NavItem[] {
     { label: "Jobs", href: href("jobs.list"), icon: "search", tab: true },
     { label: "Saved", href: href("jobs.saved"), icon: "heart" },
     { label: "Applications", href: href("jobs.my_applications"), icon: "file", tab: true },
+    { label: "Profile", href: href("profiles.overview"), icon: "user" },
     { label: "Messages", href: href("messaging.inbox"), icon: "msg", count: user.unreadMessages, tab: true },
     { label: "Alerts", href: href("jobs.alerts"), icon: "bell" },
     { label: "Settings", href: href("profiles.settings", { tab: "account" }), icon: "settings", match: "/me/settings" },

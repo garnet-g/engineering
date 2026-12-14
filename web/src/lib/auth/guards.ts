@@ -139,6 +139,9 @@ export const USER_ACTION_LIMITS = {
   uploadSign: { max: 30, windowMs: 10 * 60_000 },
   apply: { max: 20, windowMs: 10 * 60_000 },
   profileSave: { max: 120, windowMs: 10 * 60_000 },
+  withdraw: { max: 30, windowMs: 10 * 60_000 },
+  alertChange: { max: 60, windowMs: 10 * 60_000 },
+  savedChange: { max: 120, windowMs: 10 * 60_000 },
 } as const;
 
 export type UserActionKey = keyof typeof USER_ACTION_LIMITS;

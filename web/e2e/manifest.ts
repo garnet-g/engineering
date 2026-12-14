@@ -44,6 +44,10 @@ function engineerOnly(path: string, ok = 200): Case[] {
   return EVERYONE.map((as) => ({ path, as, status: as === "engineer" ? ok : as === "anon" ? 307 : 403 }));
 }
 
+/** Seeded applications (src/mock/fixtures/engineer.ts): the demo engineer's, and another engineer's. */
+export const OWN_APPLICATION = "a-seed-geotech";
+export const OTHER_APPLICATION = "a-seed-amina";
+
 /** A key that was never issued (the mock upload route answers 404 for it, to everyone). */
 export const UNKNOWN_UPLOAD_KEY = `up_${"a".repeat(32)}`;
 
@@ -128,6 +132,22 @@ export const MANIFEST: Case[] = [
   ...everyone(`/jobs/${LIVE_SLUG}/apply/done`, 307),
   ...everyone("/api/uploads/sign", 405), // POST only
   ...everyone(`/api/mock-upload/${UNKNOWN_UPLOAD_KEY}`, 404),
+  // Task 9: engineer dashboard, applications, saved jobs, alerts. Another engineer's application is
+  // 404 for the demo engineer (never 403), like an unknown one.
+  ...engineerOnly("/me"),
+  ...engineerOnly("/me/applications"),
+  ...engineerOnly("/me/applications?status=%3Cscript%3E&page=-3"),
+  ...engineerOnly("/me/applications?status=rejected&page=999999"),
+  ...engineerOnly(`/me/applications/${OWN_APPLICATION}`),
+  ...engineerOnly(`/me/applications/${OWN_APPLICATION}?confirm=withdraw&done=%3Cscript%3E`),
+  ...engineerOnly(`/me/applications/${OTHER_APPLICATION}`, 404),
+  ...engineerOnly("/me/applications/no-such-application", 404),
+  ...engineerOnly("/me/applications/..%2F..%2Fadmin", 404),
+  ...engineerOnly("/me/saved"),
+  ...engineerOnly("/me/saved?page=abc"),
+  ...engineerOnly("/me/alerts"),
+  ...engineerOnly("/me/alerts?from=discipline%3Dcivil%26location%3Dnairobi"),
+  ...engineerOnly("/me/alerts?from=q%3D%253Cscript%253E%26discipline%3D__proto__%26page%3D-1&done=%3Cb%3E"),
 ];
 
 /** Route files the walk does not visit (route patterns as in the file tree, groups removed). */

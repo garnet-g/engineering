@@ -80,10 +80,15 @@ describe("UploadField", () => {
   it("UploadField disables submit while uploading, shows progress, then writes the key", async () => {
     const { input, button } = setup();
     fetchMock.mockResolvedValueOnce(signed());
+    input.focus();
     fireEvent.change(input, { target: { files: [pdf()] } });
     await waitFor(() => expect(FakeXhr.last).not.toBeNull());
     expect(button).toBeDisabled();
-    expect(input).toBeDisabled();
+    // The file input stays focusable (focus is not dropped to the page) but refuses a new choice.
+    expect(input).toBeEnabled();
+    expect(input).toHaveAttribute("aria-disabled", "true");
+    expect(document.activeElement).toBe(input);
+    expect(fireEvent.click(input)).toBe(false);
     expect(input.closest("form")).toHaveAttribute("data-uploading", "true");
 
     // Sign: same-origin POST with the CSRF token, never the file bytes.
@@ -98,9 +103,23 @@ describe("UploadField", () => {
     expect(xhr.url).toBe(`/api/mock-upload/${KEY}`);
     expect(xhr.headers).toEqual({ "content-type": "application/pdf", "x-csrf-token": "tok123" });
 
+    // Announcements are throttled to 25% steps; the visible text follows every event.
+    expect(screen.getByRole("status")).toHaveTextContent(/^Uploading cv\.pdf$/);
+    xhr.progress(300, 2048);
+    expect(screen.getByRole("status")).toHaveTextContent(/^Uploading cv\.pdf$/);
+    expect(screen.getByText("Uploading cv.pdf: 15%")).toBeInTheDocument();
     xhr.progress(1024, 2048);
     expect(screen.getByRole("status")).toHaveTextContent("Uploading cv.pdf: 50%");
-    expect(screen.getByRole("progressbar", { name: "Uploading cv.pdf" })).toHaveAttribute("value", "50");
+    xhr.progress(1150, 2048);
+    expect(screen.getByRole("status")).toHaveTextContent("Uploading cv.pdf: 50%");
+    expect(screen.getByText("Uploading cv.pdf: 56%")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Uploading cv.pdf" })).toHaveAttribute("value", "56");
+    xhr.progress(1640, 2048);
+    expect(screen.getByRole("status")).toHaveTextContent("Uploading cv.pdf: 75%");
+
+    // A file chosen meanwhile (the input is still focusable) is ignored.
+    fireEvent.change(input, { target: { files: [pdf("other.pdf")] } });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
 
     // Submitting meanwhile (Enter in a field) is refused.
     fireEvent.submit(input.closest("form")!);
@@ -115,8 +134,17 @@ describe("UploadField", () => {
     expect(screen.getByText("cv.pdf")).toBeInTheDocument();
     expect(input.closest("form")).not.toHaveAttribute("data-uploading");
     expect(done).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status")).toHaveTextContent("Upload complete: cv.pdf");
+    expect(input).not.toHaveAttribute("aria-disabled");
+    expect(document.activeElement).toBe(input);
     fireEvent.submit(input.closest("form")!);
     expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders its live region empty on mount, even with a file already chosen", () => {
+    setup({ defaultFile: { key: KEY, name: "Old CV.pdf" } });
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
   });
 
   it("checks type and size before asking the server", async () => {

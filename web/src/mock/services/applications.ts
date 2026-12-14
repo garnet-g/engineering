@@ -1,23 +1,33 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import {
+  APPLICATION_STATUSES,
   APPLICATIONS_PER_PAGE,
+  canWithdraw,
+  DASHBOARD_MATCHES,
   MAX_ANSWER,
   MAX_COVER_LETTER,
   MIN_COMPLETENESS_TO_APPLY,
   type Application,
+  type ApplicationDetail,
   type ApplicationStatus,
   type ApplyInput,
+  type EngineerDashboard,
+  type JobMatch,
 } from "@/contracts/applications";
 import type { FormState, Page } from "@/contracts/core";
 import type { JobSummary } from "@/contracts/jobs";
+import type { Interview, ThreadSummary } from "@/contracts/messaging";
 import type { EngineerProfile } from "@/contracts/profiles";
 import type { ApplicationService } from "@/contracts/services";
+import { mockNow } from "../clock";
+import { SEED_APPLICATIONS } from "../fixtures/engineer";
 import type { MockContext } from "../index";
 import { getStore, registerSeed, type Store } from "../store";
 import { usersInStore } from "./auth";
-import { jobsInStore, MockJobService } from "./jobs";
-import { MockProfileService } from "./profiles";
+import { jobsInStore, liveSummaries, MockJobService } from "./jobs";
+import { interviewsInStore, threadsInStore, type StoredInterview, type StoredThread } from "./messaging";
+import { MockProfileService, profilesInStore, snapshotOf } from "./profiles";
 import { filesInStore, MockUploadService } from "./uploads";
 
 /** An application as the store keeps it: the engineer's view is built from it on every read. */
@@ -36,8 +46,34 @@ export type StoredApplication = {
   appliedAt: string;
 };
 
+const DAY = 86_400_000;
+
 registerSeed("applications", (s) => {
-  s.data["applications"] = [] as StoredApplication[];
+  const now = mockNow().getTime();
+  const jobs = jobsInStore(s);
+  const profiles = [...profilesInStore(s).values()];
+  const seeded: StoredApplication[] = [];
+  for (const a of SEED_APPLICATIONS) {
+    const job = jobs.find((j) => j.id === a.jobId);
+    const profile = profiles.find((p) => p.handle === a.handle);
+    if (!job || !profile) continue;
+    const timeline = a.steps.map(([status, daysAgo]) => ({ status, at: new Date(now - daysAgo * DAY).toISOString() }));
+    seeded.push({
+      id: a.id,
+      userId: a.userId,
+      jobId: job.id,
+      job: summaryOf(job),
+      engineer: snapshotOf(profile),
+      status: timeline.at(-1)!.status,
+      coverLetter: a.coverLetter,
+      cvKey: null,
+      cvName: null,
+      answers: {},
+      timeline,
+      appliedAt: timeline[0]!.at,
+    });
+  }
+  s.data["applications"] = seeded;
 });
 
 /** Every stored application (shared, mutable). For mock services and tests only. */
@@ -83,6 +119,57 @@ async function view(ctx: MockContext, a: StoredApplication): Promise<Application
   };
 }
 
+/** The interview as a page sees it, with the job of its application. */
+function interviewView(i: StoredInterview, a: StoredApplication): Interview {
+  const { slug, title, company } = a.job;
+  return {
+    id: i.id,
+    applicationId: i.applicationId,
+    job: { slug, title, company: { ...company } },
+    scheduledAt: i.scheduledAt,
+    mode: i.mode,
+    linkOrPlace: i.linkOrPlace,
+    status: i.status,
+  };
+}
+
+function threadView(t: StoredThread, apps: StoredApplication[]): ThreadSummary {
+  const a = t.applicationId ? apps.find((x) => x.id === t.applicationId) : undefined;
+  return {
+    id: t.id,
+    with: t.with,
+    job: a ? { slug: a.job.slug, title: a.job.title } : null,
+    applicationId: t.applicationId,
+    lastMessage: t.lastMessage,
+    lastAt: t.lastAt,
+    unread: t.unread,
+  };
+}
+
+const LIVE_INTERVIEW = new Set(["proposed", "accepted"]);
+
+/** Interviews still to come on the user's applications, soonest first. */
+function upcoming(ctx: MockContext, mine: StoredApplication[]): Interview[] {
+  const now = ctx.now().getTime();
+  const out: Interview[] = [];
+  for (const i of interviewsInStore(getStore())) {
+    const a = mine.find((x) => x.id === i.applicationId);
+    if (a && LIVE_INTERVIEW.has(i.status) && Date.parse(i.scheduledAt) >= now) out.push(interviewView(i, a));
+  }
+  return out.sort((x, y) => Date.parse(x.scheduledAt) - Date.parse(y.scheduledAt));
+}
+
+/** Why a job suits the profile, in a few plain words; null when nothing matches. */
+function reasonFor(job: JobSummary, p: EngineerProfile): string | null {
+  // A different discipline is never a match, however close the place.
+  if (p.discipline && job.discipline !== p.discipline) return null;
+  const reasons: string[] = [];
+  if (p.discipline) reasons.push(`${job.discipline} role`);
+  if (p.location && (job.location === p.location || job.remote)) reasons.push(job.remote ? "remote" : `in ${job.location}`);
+  if (reasons.length === 0) return null;
+  return `Matches your profile: ${reasons.join(", ")}`;
+}
+
 export class MockApplicationService implements ApplicationService {
   constructor(protected readonly ctx: MockContext) {}
 
@@ -93,8 +180,6 @@ export class MockApplicationService implements ApplicationService {
     const user = usersInStore(s).get(userId);
     if (!user || user.role !== "engineer") return refuse(APPLY_MESSAGES.notLive);
     if (!user.emailVerified || this.ctx.flags.has("email_unverified")) return refuse(APPLY_MESSAGES.unverified);
-    const all = applicationsInStore(s);
-    if (all.some((a) => a.userId === userId && a.jobId === job.id)) return refuse(APPLY_MESSAGES.duplicate);
     const profile = await new MockProfileService(this.ctx).getOwn(userId);
     if (profile.completeness.percent < MIN_COMPLETENESS_TO_APPLY) return refuse(APPLY_MESSAGES.incomplete);
 
@@ -132,6 +217,10 @@ export class MockApplicationService implements ApplicationService {
       timeline: [{ status: "submitted", at }],
       appliedAt: at,
     };
+    // Checked here, after the last await and right before the insert: two submits running at once
+    // both get this far, and only the first may store.
+    const all = applicationsInStore(s);
+    if (all.some((a) => a.userId === userId && a.jobId === job.id)) return refuse(APPLY_MESSAGES.duplicate);
     all.push(stored);
     job.applicantCount += 1;
     return view(this.ctx, stored);
@@ -152,5 +241,51 @@ export class MockApplicationService implements ApplicationService {
   async forJob(userId: string, slug: string): Promise<Application | null> {
     const a = applicationsInStore(getStore()).find((x) => x.userId === userId && x.job.slug === slug);
     return a ? view(this.ctx, a) : null;
+  }
+
+  async get(userId: string, id: string): Promise<ApplicationDetail | null> {
+    const all = applicationsInStore(getStore());
+    const a = all.find((x) => x.id === id && x.userId === userId);
+    if (!a) return null;
+    const mine = all.filter((x) => x.userId === userId);
+    const interview = upcoming(this.ctx, [a])[0] ?? null;
+    const thread = threadsInStore(getStore()).find((t) => t.userId === userId && t.applicationId === a.id);
+    return { ...(await view(this.ctx, a)), interview, thread: thread ? threadView(thread, mine) : null };
+  }
+
+  async withdraw(userId: string, id: string): Promise<Application | null> {
+    const a = applicationsInStore(getStore()).find((x) => x.id === id && x.userId === userId);
+    if (!a) return null;
+    // Final statuses (rejected, hired, withdrawn) stay as they are: repeating a withdraw is harmless.
+    if (canWithdraw(a.status)) {
+      a.status = "withdrawn";
+      a.timeline.push({ status: "withdrawn", at: this.ctx.now().toISOString() });
+    }
+    return view(this.ctx, a);
+  }
+
+  async dashboard(userId: string): Promise<EngineerDashboard> {
+    const profile = await new MockProfileService(this.ctx).getOwn(userId);
+    const empty = this.ctx.flags.has("empty_lists");
+    const all = applicationsInStore(getStore());
+    const mine = empty ? [] : all.filter((a) => a.userId === userId);
+    const statusCounts = Object.fromEntries(APPLICATION_STATUSES.map((st) => [st, 0])) as Record<ApplicationStatus, number>;
+    for (const a of mine) statusCounts[a.status] += 1;
+    const applied = new Set(mine.map((a) => a.jobId));
+    const matches: JobMatch[] = [];
+    if (!empty) {
+      for (const job of liveSummaries(this.ctx, userId)) {
+        if (matches.length >= DASHBOARD_MATCHES) break;
+        const why = applied.has(job.id) ? null : reasonFor(job, profile);
+        if (why) matches.push({ ...job, why });
+      }
+    }
+    const unreadThreads = empty
+      ? []
+      : threadsInStore(getStore())
+          .filter((t) => t.userId === userId && t.unread > 0)
+          .sort((x, y) => Date.parse(y.lastAt) - Date.parse(x.lastAt))
+          .map((t) => threadView(t, mine));
+    return { completeness: profile.completeness, matches, statusCounts, interviews: upcoming(this.ctx, mine), unreadThreads };
   }
 }

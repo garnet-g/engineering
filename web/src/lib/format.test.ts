@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, formatMoney, formatMoneyRange, initials, timeAgo } from "./format";
+import { formatDate, formatDateTime, formatMoney, formatMoneyRange, initials, timeAgo } from "./format";
 
 const kes = (amount: number) => ({ amount, currency: "KES" });
 const NOW = new Date("2026-12-12T12:00:00Z");
@@ -75,5 +75,15 @@ describe("initials", () => {
   it("falls back to a question mark", () => {
     expect(initials("")).toBe("?");
     expect(initials("   ")).toBe("?");
+  });
+});
+
+describe("formatDateTime", () => {
+  it("shows the weekday, date and 24-hour time in Nairobi", () => {
+    expect(formatDateTime("2026-12-17T07:00:00Z")).toBe("Thu 17 Dec 2026, 10:00");
+    expect(formatDateTime("2026-12-31T21:30:00Z")).toBe("Fri 01 Jan 2027, 00:30");
+  });
+  it("invalid input gives an empty string", () => {
+    expect(formatDateTime("nope")).toBe("");
   });
 });

@@ -20,8 +20,8 @@ export const QUESTIONS: Readonly<Record<string, readonly { id: string; label: st
   ],
 };
 
-/** Jobs each demo user has already saved. */
-export const SAVED: Readonly<Record<string, readonly string[]>> = { "u-eng-wanjiru": ["j-109", "j-122"] };
+/** Jobs each demo user has already saved, oldest save first. j-128 has expired (E06 shows the marker). */
+export const SAVED: Readonly<Record<string, readonly string[]>> = { "u-eng-wanjiru": ["j-128", "j-109", "j-122"], "u-eng-amina": ["j-124"] };
 
 /** Work common to every role in a discipline; each job adds its own lines. */
 const DUTIES: Record<string, string[]> = {

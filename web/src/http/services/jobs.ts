@@ -1,9 +1,11 @@
 import "server-only";
-import type { Page } from "@/contracts/core";
+import type { Alert, AlertFrequency } from "@/contracts/alerts";
+import type { FormState, Page } from "@/contracts/core";
 import type { CityCount, CompanyRef, JobDetail, JobFilters, JobStatus, JobSummary } from "@/contracts/jobs";
 import type { JobService } from "@/contracts/services";
 import { filtersToQuery } from "@/features/jobs/filters";
 import { ApiError, apiFetch } from "../client";
+import { refusalAsForm } from "../form-errors";
 import type { HttpConfig } from "../index";
 
 /** A 404 from the API means "no such record": null, as the contract says. */
@@ -53,5 +55,44 @@ export class HttpJobService implements JobService {
     return orNull(
       apiFetch(`/me/saved-jobs/${seg(jobId)}/toggle`, { method: "POST", baseUrl: this.cfg.baseUrl, token: this.cfg.token ?? undefined }),
     );
+  }
+
+  private user() {
+    return { baseUrl: this.cfg.baseUrl, token: this.cfg.token ?? undefined };
+  }
+
+  saved(_userId: string, page: number): Promise<Page<JobSummary & { status: JobStatus }>> {
+    return apiFetch(`/me/saved-jobs?page=${Math.max(1, Math.trunc(page) || 1)}`, this.user());
+  }
+
+  async unsave(_userId: string, jobId: string): Promise<boolean> {
+    const r = await orNull(apiFetch<{ removed: boolean }>(`/me/saved-jobs/${seg(jobId)}`, { ...this.user(), method: "DELETE" }));
+    return r?.removed ?? false;
+  }
+
+  alerts(): Promise<Alert[]> {
+    return apiFetch("/me/alerts", this.user());
+  }
+
+  async createAlert(_userId: string, filters: JobFilters, frequency: AlertFrequency): Promise<Alert | FormState> {
+    try {
+      return await apiFetch<Alert>("/me/alerts", { ...this.user(), method: "POST", body: { filters: { ...filters, page: 1, sort: "newest" }, frequency } });
+    } catch (e) {
+      return refusalAsForm(e);
+    }
+  }
+
+  toggleAlert(_userId: string, alertId: string): Promise<Alert | null> {
+    return orNull(apiFetch(`/me/alerts/${seg(alertId)}/toggle`, { ...this.user(), method: "POST" }));
+  }
+
+  async deleteAlert(_userId: string, alertId: string): Promise<boolean> {
+    try {
+      await apiFetch<unknown>(`/me/alerts/${seg(alertId)}`, { ...this.user(), method: "DELETE" });
+      return true;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return false;
+      throw e;
+    }
   }
 }

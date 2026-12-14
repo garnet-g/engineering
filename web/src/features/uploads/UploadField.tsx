@@ -34,6 +34,8 @@ type State =
   | { at: "error"; message: string };
 
 const SERVER_TROUBLE = "The upload did not finish. Check your connection and try again.";
+/** Progress is announced to screen readers in steps of this many percent, not on every event. */
+const ANNOUNCE_STEP = 25;
 
 /** The type browsers leave blank for some files, from the extension (the server checks the bytes anyway). */
 function contentTypeOf(file: File): string {
@@ -84,6 +86,10 @@ function put(signed: SignedUpload, file: File, onProgress: (percent: number) => 
  * File upload (base spec 5.5): checks type and size here, asks /api/uploads/sign for a key, PUTs
  * the file with a progress bar, then writes the key into a hidden input named `name`. While it runs,
  * the form's submit buttons are disabled and submitting is refused. Errors show inline (role="alert").
+ *
+ * Accessibility: the file input is never disabled while uploading, so focus stays on it (it is
+ * marked aria-disabled and ignores clicks and new files until the upload ends). A polite live region,
+ * empty when the page loads, announces the start, progress in 25% steps and "Upload complete".
  */
 export function UploadField({ kind, name, label, accept, hint, defaultFile = null, error }: Props) {
   const id = useId();
@@ -93,6 +99,9 @@ export function UploadField({ kind, name, label, accept, hint, defaultFile = nul
   // A server error describes the file the page was rendered with; a new choice replaces it.
   const [touched, setTouched] = useState(false);
   const uploading = state.at === "uploading";
+  // Read synchronously by the input's handlers (state updates are not visible to them yet).
+  const busy = useRef(false);
+  const [said, setSaid] = useState("");
 
   // Lock the form while uploading: disable its submit buttons and refuse submits (Enter in a field).
   useEffect(() => {
@@ -124,7 +133,7 @@ export function UploadField({ kind, name, label, accept, hint, defaultFile = nul
   }, [state, name]);
 
   async function choose(file: File | undefined) {
-    if (!file) return;
+    if (!file || busy.current) return;
     setTouched(true);
     const req = { kind, filename: file.name, size: file.size, contentType: contentTypeOf(file) };
     const checked = checkUpload(req);
@@ -132,20 +141,35 @@ export function UploadField({ kind, name, label, accept, hint, defaultFile = nul
       setState({ at: "error", message: checked.error });
       return;
     }
+    busy.current = true;
     setState({ at: "uploading", name: file.name, percent: 0 });
+    setSaid(`Uploading ${file.name}`);
+    let step = 0;
+    const progress = (percent: number) => {
+      setState({ at: "uploading", name: file.name, percent });
+      const reached = Math.floor(percent / ANNOUNCE_STEP) * ANNOUNCE_STEP;
+      if (reached > step) {
+        step = reached;
+        setSaid(`Uploading ${file.name}: ${reached}%`);
+      }
+    };
     try {
       const signed = await fetchJson<SignedUpload>("/api/uploads/sign", {
         method: "POST",
         headers: { "content-type": "application/json", "x-csrf-token": csrfToken() },
         body: JSON.stringify(req),
       });
-      await put(signed, file, (percent) => setState({ at: "uploading", name: file.name, percent }));
+      await put(signed, file, progress);
       announce.current = signed.key;
       setState({ at: "done", key: signed.key, name: file.name });
+      setSaid(`Upload complete: ${file.name}`);
     } catch (e) {
       const message = e instanceof FetchJsonError ? (errorText(e.body) ?? SERVER_TROUBLE) : e instanceof Error ? e.message : SERVER_TROUBLE;
       setState({ at: "error", message });
+      // The error itself is announced (role="alert"); clear the progress message.
+      setSaid("");
     } finally {
+      busy.current = false;
       if (input.current) input.current.value = "";
     }
   }
@@ -185,20 +209,27 @@ export function UploadField({ kind, name, label, accept, hint, defaultFile = nul
         id={id}
         type="file"
         accept={accept ?? acceptFor(kind)}
-        disabled={uploading}
+        aria-disabled={uploading || undefined}
         aria-describedby={describe}
         aria-invalid={shownError ? true : undefined}
+        onClick={(e) => {
+          // Keeps focus here but opens no file picker while an upload runs.
+          if (busy.current) e.preventDefault();
+        }}
         onChange={(e) => void choose(e.currentTarget.files?.[0])}
         className={cx(
           INPUT,
-          "cursor-pointer py-2 file:mr-3 file:min-h-9 file:cursor-pointer file:rounded-btn file:border-0 file:bg-sand file:px-3 file:font-semibold file:text-ink",
+          "cursor-pointer py-2 aria-disabled:cursor-progress aria-disabled:opacity-60 file:mr-3 file:min-h-9 file:cursor-pointer file:rounded-btn file:border-0 file:bg-sand file:px-3 file:font-semibold file:text-ink",
         )}
       />
       <p id={`${id}-hint`} className="mt-1.5 text-[13px] text-muted">
         {state.at === "done" ? `Choose another file to replace it. ${hintText}` : hintText}
       </p>
+      <p role="status" className="sr-only">
+        {said}
+      </p>
       {uploading && (
-        <div className="mt-2" role="status">
+        <div className="mt-2">
           <progress max={100} value={state.percent} aria-label={`Uploading ${state.name}`} className="h-2 w-full overflow-hidden rounded-full accent-teal" />
           <p className="mt-1 text-[13px] text-muted">
             Uploading {state.name}: {state.percent}%

@@ -44,6 +44,8 @@ const errorsOf = (s: FormState) => [...s.formErrors, ...Object.values(s.errors).
 beforeEach(() => {
   vi.stubEnv("SERVICES", "mock");
   resetStore();
+  // These tests count applications from none: drop the seeded engineer-area applications.
+  applicationsInStore(getStore()).length = 0;
   resetPublicActionLimits();
   setMockCookies({});
   setMockHeaders({ host: "localhost:3000", "next-action": "x", referer: `http://localhost:3000/jobs/${SLUG}/apply` });
@@ -165,6 +167,27 @@ describe("applyAction", () => {
 });
 
 describe("mock ApplicationService", () => {
+  it("a concurrent double submit stores one application (the duplicate check sits next to the insert)", async () => {
+    const s = services();
+    const before = jobsInStore(getStore()).find((j) => j.slug === SLUG)!.applicantCount;
+    const input = { cvKey: null, coverLetter: "Twice", answers: { "q-notice": "Now" } };
+    const results = await Promise.all([s.applications.apply(ENGINEER, SLUG, input), s.applications.apply(ENGINEER, SLUG, input), s.applications.apply(ENGINEER, SLUG, input)]);
+    expect(results.filter((r) => "id" in r)).toHaveLength(1);
+    expect(results.filter((r) => "formErrors" in r).map((r) => (r as FormState).formErrors)).toEqual([
+      ["You have already applied for this job."],
+      ["You have already applied for this job."],
+    ]);
+    expect(applicationsInStore(getStore()).filter((a) => a.userId === ENGINEER)).toHaveLength(1);
+    expect(jobsInStore(getStore()).find((j) => j.slug === SLUG)!.applicantCount).toBe(before + 1);
+  });
+
+  it("a concurrent double submit through the action stores one application", async () => {
+    await signIn();
+    const outcomes = await Promise.all([redirectTarget(() => applyAction(SLUG, idle, form(GOOD))), redirectTarget(() => applyAction(SLUG, idle, form(GOOD)))]);
+    expect(outcomes.filter((o) => o === `/jobs/${SLUG}/apply/done`)).toHaveLength(1);
+    expect(applicationsInStore(getStore())).toHaveLength(1);
+  });
+
   it("refuses a cv key the user does not own, even when called directly", async () => {
     const theirs = upload("u-eng-amina", "cv");
     const r = await services().applications.apply(ENGINEER, PLAIN, { cvKey: theirs, coverLetter: "", answers: {} });

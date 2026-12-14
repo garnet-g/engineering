@@ -76,3 +76,21 @@ export function initials(name: string): string {
   const last = words.length > 1 ? words[words.length - 1]! : "";
   return (Array.from(first)[0]! + (last ? Array.from(last)[0]! : "")).toUpperCase();
 }
+
+/** A UTC instant as a day and time in Africa/Nairobi: "Thu 17 Dec 2026, 10:00". Invalid input gives "". */
+export function formatDateTime(iso: ISODate): string {
+  const d = parseIso(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: ZONE,
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${get("weekday")} ${get("day")} ${get("month")} ${get("year")}, ${get("hour")}:${get("minute")}`;
+}

@@ -1,5 +1,5 @@
 import "server-only";
-import type { Application, ApplicationStatus, ApplyInput } from "@/contracts/applications";
+import type { Application, ApplicationDetail, ApplicationStatus, ApplyInput, EngineerDashboard } from "@/contracts/applications";
 import type { FormState, Page } from "@/contracts/core";
 import type { ApplicationService } from "@/contracts/services";
 import { ApiError, apiFetch } from "../client";
@@ -36,5 +36,27 @@ export class HttpApplicationService implements ApplicationService {
       if (e instanceof ApiError && e.status === 404) return null;
       throw e;
     }
+  }
+
+  async get(_userId: string, id: string): Promise<ApplicationDetail | null> {
+    try {
+      return await apiFetch<ApplicationDetail>(`/me/applications/${seg(id)}`, this.opts());
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  }
+
+  async withdraw(_userId: string, id: string): Promise<Application | null> {
+    try {
+      return await apiFetch<Application>(`/me/applications/${seg(id)}/withdraw`, { ...this.opts(), method: "POST" });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  }
+
+  dashboard(): Promise<EngineerDashboard> {
+    return apiFetch("/me/dashboard", this.opts());
   }
 }

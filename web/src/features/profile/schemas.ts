@@ -117,7 +117,7 @@ const skills = z.object({ skills: list("skills", 30, 40), software: list("softwa
 
 const registration = z
   .object({
-    body: z.string().refine((s) => s === "" || s in REGISTRATION_BODIES, "Choose a registration body."),
+    body: z.string().refine((s) => s === "" || Object.hasOwn(REGISTRATION_BODIES, s), "Choose a registration body."),
     number: z
       .string()
       .trim()

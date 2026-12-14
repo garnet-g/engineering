@@ -70,7 +70,7 @@ export function JobListView({ filters, page, landing, intro, viewer = "anon" }: 
               Or{" "}
               <Link
                 className="font-semibold text-ink underline underline-offset-4"
-                href={href("jobs.alerts", {}, filtersToQuery(filters, { page: null, sort: null }))}
+                href={href("jobs.alerts", {}, { from: new URLSearchParams(filtersToQuery(filters, { page: null, sort: null })).toString() })}
               >
                 create an alert
               </Link>{" "}

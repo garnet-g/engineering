@@ -1,5 +1,7 @@
 import "server-only";
-import type { Page } from "@/contracts/core";
+import { randomBytes } from "node:crypto";
+import { MAX_ALERTS, type Alert, type AlertFrequency } from "@/contracts/alerts";
+import type { FormState, Page } from "@/contracts/core";
 import {
   DISCIPLINES,
   JOB_TYPES,
@@ -12,7 +14,9 @@ import {
   type JobSummary,
 } from "@/contracts/jobs";
 import type { JobService } from "@/contracts/services";
+import { parseJobFilters, searchParamsRecord } from "@/features/jobs/filters";
 import { mockNow } from "../clock";
+import { SEED_ALERTS } from "../fixtures/engineer";
 import { SAVED, SCENARIO_EXPIRED_SLUG, buildJobs } from "../fixtures/jobs";
 import type { MockContext } from "../index";
 import { getStore, registerSeed, type Store } from "../store";
@@ -26,6 +30,52 @@ registerSeed("jobs", (s) => {
   s.data["jobs.saved"] = new Map(Object.entries(SAVED).map(([user, ids]) => [user, new Set(ids)]));
   s.data["jobs.removed"] = new Set<string>();
 });
+
+/** An alert as the store keeps it: with its owner. */
+export type StoredAlert = Alert & { userId: string };
+
+registerSeed("alerts", (s) => {
+  const now = mockNow().getTime();
+  s.data["alerts"] = SEED_ALERTS.map(
+    (a): StoredAlert => ({
+      id: a.id,
+      userId: a.userId,
+      filters: alertFilters(parseJobFilters(searchParamsRecord(new URLSearchParams(a.query)))),
+      frequency: a.frequency,
+      active: a.active,
+      createdAt: new Date(now - a.daysAgo * DAY).toISOString(),
+    }),
+  );
+});
+
+/** Every stored alert (shared, mutable). For mock services and tests only. */
+export function alertsInStore(s: Store): StoredAlert[] {
+  return s.data["alerts"] as StoredAlert[];
+}
+
+/** Page and sort do not change which jobs an alert finds: they are stored as the defaults. */
+function alertFilters(f: JobFilters): JobFilters {
+  return { ...f, page: 1, sort: "newest" };
+}
+
+function alertView(a: StoredAlert): Alert {
+  return { id: a.id, filters: { ...a.filters }, frequency: a.frequency, active: a.active, createdAt: a.createdAt };
+}
+
+function sameFilters(a: JobFilters, b: JobFilters): boolean {
+  return (Object.keys(a) as (keyof JobFilters)[]).every((k) => a[k] === b[k]);
+}
+
+function alertRefused(message: string): FormState {
+  return { status: "error", values: {}, errors: {}, formErrors: [message] };
+}
+
+export const ALERT_MESSAGES = {
+  full: `You have ${MAX_ALERTS} alerts, the most you can keep. Delete one to add another.`,
+  duplicate: "You already have an alert for this search.",
+} as const;
+
+const SAVED_PER_PAGE = 12;
 
 /** The stored job records (shared, mutable). For mock services and tests only. */
 export function jobsInStore(s: Store): JobDetail[] {
@@ -201,5 +251,58 @@ export class MockJobService implements JobService {
     }
     mine.add(jobId);
     return { saved: true };
+  }
+
+  async saved(userId: string, page: number): Promise<Page<JobSummary & { status: JobStatus }>> {
+    const s = getStore();
+    const ids = this.ctx.flags.has("empty_lists") ? [] : [...(savedMap(s).get(userId) ?? [])].reverse();
+    const jobs = ids.map((id) => jobsInStore(s).find((j) => j.id === id)).filter((j): j is JobDetail => !!j);
+    const pages = Math.max(1, Math.ceil(jobs.length / SAVED_PER_PAGE));
+    const at = Math.min(Math.max(1, Math.trunc(page) || 1), pages);
+    const items = jobs.slice((at - 1) * SAVED_PER_PAGE, at * SAVED_PER_PAGE).map((j) => {
+      const st = statusOf(this.ctx, s, j);
+      // Anything no longer public (taken down, back in draft) reads as closed.
+      const status: JobStatus = st === "live" || st === "expired" ? st : "closed";
+      return { ...summary(j, new Set([j.id])), status };
+    });
+    return { items, page: at, perPage: SAVED_PER_PAGE, total: jobs.length };
+  }
+
+  async unsave(userId: string, jobId: string): Promise<boolean> {
+    return savedMap(getStore()).get(userId)?.delete(jobId) ?? false;
+  }
+
+  async alerts(userId: string): Promise<Alert[]> {
+    if (this.ctx.flags.has("empty_lists")) return [];
+    return alertsInStore(getStore())
+      .filter((a) => a.userId === userId)
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+      .map(alertView);
+  }
+
+  async createAlert(userId: string, filters: JobFilters, frequency: AlertFrequency): Promise<Alert | FormState> {
+    const all = alertsInStore(getStore());
+    const mine = all.filter((a) => a.userId === userId);
+    const clean = alertFilters(filters);
+    if (mine.length >= MAX_ALERTS) return alertRefused(ALERT_MESSAGES.full);
+    if (mine.some((a) => sameFilters(a.filters, clean))) return alertRefused(ALERT_MESSAGES.duplicate);
+    const stored: StoredAlert = { id: `al-${randomBytes(6).toString("hex")}`, userId, filters: clean, frequency, active: true, createdAt: this.ctx.now().toISOString() };
+    all.push(stored);
+    return alertView(stored);
+  }
+
+  async toggleAlert(userId: string, alertId: string): Promise<Alert | null> {
+    const a = alertsInStore(getStore()).find((x) => x.id === alertId && x.userId === userId);
+    if (!a) return null;
+    a.active = !a.active;
+    return alertView(a);
+  }
+
+  async deleteAlert(userId: string, alertId: string): Promise<boolean> {
+    const all = alertsInStore(getStore());
+    const i = all.findIndex((x) => x.id === alertId && x.userId === userId);
+    if (i < 0) return false;
+    all.splice(i, 1);
+    return true;
   }
 }

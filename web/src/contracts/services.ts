@@ -10,7 +10,8 @@ import type {
   TotpResult,
   VerifyEmailResult,
 } from "./auth";
-import type { Application, ApplicationStatus, ApplyInput } from "./applications";
+import type { Alert, AlertFrequency } from "./alerts";
+import type { Application, ApplicationDetail, ApplicationStatus, ApplyInput, EngineerDashboard } from "./applications";
 import type { Company } from "./companies";
 import type { FormState, Page } from "./core";
 import type { CityCount, CompanyRef, JobDetail, JobFilters, JobStatus, JobSummary } from "./jobs";
@@ -160,6 +161,38 @@ export interface JobService {
    * the job detail page uses. Called by signed-in engineers only.
    */
   toggleSaved(userId: string, jobId: string): Promise<{ saved: boolean } | null>;
+
+  /**
+   * The user's saved jobs, most recently saved first, 12 a page (a page past the last is clamped to
+   * the last). Includes jobs that are no longer live so the engineer can see they ended: `status` is
+   * `live`, `expired` or `closed` (a job taken down or otherwise no longer public reads `closed`).
+   * `saved` is always true. Called by signed-in engineers only, for themselves.
+   */
+  saved(userId: string, page: number): Promise<Page<JobSummary & { status: JobStatus }>>;
+
+  /**
+   * Remove a job from the user's saved jobs whatever the job's status (an expired job can still be
+   * removed). True when it was saved; false when it was not (nothing changes; repeating is harmless).
+   * Called by signed-in engineers only, for themselves.
+   */
+  unsave(userId: string, jobId: string): Promise<boolean>;
+
+  /** The user's job alerts, newest first. Called by signed-in engineers only, for themselves. */
+  alerts(userId: string): Promise<Alert[]>;
+
+  /**
+   * Create an alert for `filters` (already parsed by parseJobFilters; `page` and `sort` are reset)
+   * sent `frequency`. Active from the start. Refused with a FormState when the user already has
+   * MAX_ALERTS (20) alerts, or an alert with the same filters (the existing one keeps its frequency).
+   * Called by signed-in engineers only, for themselves.
+   */
+  createAlert(userId: string, filters: JobFilters, frequency: AlertFrequency): Promise<Alert | FormState>;
+
+  /** Pause an active alert or resume a paused one; null when the user has no alert with this id. */
+  toggleAlert(userId: string, alertId: string): Promise<Alert | null>;
+
+  /** Delete the user's alert; false when the user has no alert with this id (someone else's included). */
+  deleteAlert(userId: string, alertId: string): Promise<boolean>;
 }
 
 /** Job applications. Applying needs a verified email address and a profile at least 60 percent complete. */
@@ -182,6 +215,25 @@ export interface ApplicationService {
 
   /** The user's application for the job `slug`, or null when they have not applied. Called by signed-in engineers only. */
   forJob(userId: string, slug: string): Promise<Application | null>;
+
+  /**
+   * The user's application `id` with its interview and conversation, or null when there is no such
+   * application or it belongs to someone else (the page answers 404 either way). No employer notes.
+   * Called by signed-in engineers only.
+   */
+  get(userId: string, id: string): Promise<ApplicationDetail | null>;
+
+  /**
+   * Withdraw the user's application `id` and return it. Only from a status that is not final:
+   * withdrawing one already withdrawn changes nothing (idempotent), and a rejected or hired
+   * application is returned unchanged (the caller checks `status`). Withdrawing adds a `withdrawn`
+   * step to the timeline. Null when there is no such application or it is someone else's.
+   * Called by signed-in engineers only.
+   */
+  withdraw(userId: string, id: string): Promise<Application | null>;
+
+  /** The engineer dashboard (E01) for `userId`. Called by signed-in engineers only, for themselves. */
+  dashboard(userId: string): Promise<EngineerDashboard>;
 }
 
 /** Engineer profiles. */

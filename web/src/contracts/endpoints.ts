@@ -37,6 +37,12 @@ export const ENDPOINTS: Endpoint[] = [
   { service: "jobs", method: "cityCounts", http: "GET", path: "/job-feed/city-counts", auth: "none", response: "CityCount[]" },
   { service: "jobs", method: "hiringCompanies", http: "GET", path: "/hiring-companies", auth: "none", request: "n (query)", response: "CompanyRef[]" },
   { service: "jobs", method: "toggleSaved", http: "POST", path: "/me/saved-jobs/{jobId}/toggle", auth: "engineer", response: "{ saved: boolean } (404 unless the job is live)" },
+  { service: "jobs", method: "saved", http: "GET", path: "/me/saved-jobs", auth: "engineer", request: "page (query)", response: "Page<JobSummary & { status: JobStatus }> (live, expired or closed; most recently saved first)" },
+  { service: "jobs", method: "unsave", http: "DELETE", path: "/me/saved-jobs/{jobId}", auth: "engineer", response: "{ removed: boolean } (any job status; false when it was not saved)" },
+  { service: "jobs", method: "alerts", http: "GET", path: "/me/alerts", auth: "engineer", response: "Alert[] (newest first)" },
+  { service: "jobs", method: "createAlert", http: "POST", path: "/me/alerts", auth: "engineer", request: "{ filters: JobFilters, frequency: \"daily\" | \"weekly\" }", response: "Alert (409 { message } at 20 alerts or for the same filters; 422 { errors })" },
+  { service: "jobs", method: "toggleAlert", http: "POST", path: "/me/alerts/{id}/toggle", auth: "engineer", response: "Alert (404 when not the caller's)" },
+  { service: "jobs", method: "deleteAlert", http: "DELETE", path: "/me/alerts/{id}", auth: "engineer", response: "204 (404 when not the caller's)" },
   // profiles: the backend filters by the session token's user (anonymous without one).
   { service: "profiles", method: "getPublic", http: "GET", path: "/engineers/{handle}", auth: "none", response: "EngineerProfile, already filtered for the viewer (404 when unknown or not visible to the viewer)" },
   { service: "profiles", method: "getOwn", http: "GET", path: "/me/profile", auth: "engineer", response: "OwnProfile (an empty profile is made for a new engineer)" },
@@ -51,6 +57,9 @@ export const ENDPOINTS: Endpoint[] = [
   { service: "applications", method: "apply", http: "POST", path: "/jobs/{slug}/applications", auth: "engineer", request: "ApplyInput", response: "Application (409 { message } when already applied; 422 { errors, formErrors } for gates and fields)" },
   { service: "applications", method: "myApplications", http: "GET", path: "/me/applications", auth: "engineer", request: "status, page (query)", response: "Page<Application> (no employer notes)" },
   { service: "applications", method: "forJob", http: "GET", path: "/me/applied-jobs/{slug}", auth: "engineer", response: "Application (404 when the caller has not applied)" },
+  { service: "applications", method: "get", http: "GET", path: "/me/applications/{id}", auth: "engineer", response: "ApplicationDetail (404 when unknown or not the caller's; no employer notes)" },
+  { service: "applications", method: "withdraw", http: "POST", path: "/me/applications/{id}/withdraw", auth: "engineer", response: "Application (unchanged when already withdrawn, rejected or hired; 404 when not the caller's)" },
+  { service: "applications", method: "dashboard", http: "GET", path: "/me/dashboard", auth: "engineer", response: "EngineerDashboard" },
   // employers
   { service: "employers", method: "directory", http: "GET", path: "/companies", auth: "none", request: "q, page (query)", response: "Page<Company>" },
   { service: "employers", method: "getPublic", http: "GET", path: "/companies/{slug}", auth: "none", response: "Company (404 when unknown)" },

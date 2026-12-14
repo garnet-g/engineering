@@ -78,13 +78,13 @@ test.describe("profile builder on a phone", () => {
     await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Save and finish" })).toBeDisabled();
     release();
-    await expect(page.getByText("New CV.pdf")).toBeVisible();
+    await expect(page.getByText("New CV.pdf", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
     await expect(page.getByRole("status").filter({ hasText: "Saved at" })).toBeVisible();
     await page.unroute("**/api/mock-upload/**");
 
     await page.reload();
-    await expect(page.getByText("New CV.pdf")).toBeVisible();
+    await expect(page.getByText("New CV.pdf", { exact: true })).toBeVisible();
   });
 
   test("upload errors: a wrong type is refused in the page, a fake PDF by storage", async ({ page }) => {
@@ -152,7 +152,7 @@ test("apply with a new CV upload at 390 px", async ({ browser }) => {
     await page.goto(`/jobs/${slug}/apply`);
     await noHorizontalScroll(page);
     await page.getByLabel("Upload a CV").setInputFiles({ name: "Tailored CV.pdf", mimeType: "application/pdf", buffer: PDF });
-    await expect(page.getByText("Tailored CV.pdf")).toBeVisible();
+    await expect(page.getByText("Tailored CV.pdf", { exact: true })).toBeVisible();
     await expect(page.getByRole("radio", { name: "Upload a different CV" })).toBeChecked();
     await page.getByRole("button", { name: "Send application" }).click();
     await page.waitForURL(`${BASE_URL}/jobs/${slug}/apply/done`);

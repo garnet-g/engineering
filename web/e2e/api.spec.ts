@@ -87,7 +87,7 @@ test.describe("guards", () => {
   });
 
   test("the right role passes the middleware (no page yet: 404, not 403 or login)", async () => {
-    expect((await get(await as("engineer"), "/me")).status()).toBe(404);
+    expect((await get(await as("engineer"), "/me/messages")).status()).toBe(404);
     expect((await get(await as("employer_viewer"), "/employer")).status()).toBe(404);
     expect((await get(await as("admin"), "/admin/verification")).status()).toBe(404);
   });

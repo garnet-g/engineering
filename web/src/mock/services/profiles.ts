@@ -107,6 +107,11 @@ function filtered(ctx: MockContext, p: StoredProfile): EngineerProfile {
   return out;
 }
 
+/** The snapshot an application keeps of a stored profile: the preview, with no scenario applied. For seeding. */
+export function snapshotOf(p: StoredProfile): EngineerProfile {
+  return filtered({ flags: new Set(), now: () => new Date() }, p);
+}
+
 const copyFile = (f: OwnFile | null | undefined): OwnFile | null => (f ? { key: f.key, name: f.name } : null);
 
 /** The owner's view: the public preview plus the fields only they may see. */
