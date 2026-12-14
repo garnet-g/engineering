@@ -85,3 +85,53 @@ export const MAX_HANDLE = 60;
 export function isHandle(v: unknown): v is string {
   return typeof v === "string" && v.length >= 2 && v.length <= MAX_HANDLE && HANDLE_PATTERN.test(v);
 }
+
+export function isProfileStep(v: unknown): v is ProfileStep {
+  return typeof v === "string" && (PROFILE_STEPS as readonly string[]).includes(v);
+}
+
+/**
+ * The engineer's own profile for the builder (E02, E03). The EngineerProfile part is exactly what
+ * the public page would show (a true preview: hidden fields absent); `own` holds what only the
+ * owner may see and edit. Never given to anyone but the owner.
+ */
+export type OwnProfile = EngineerProfile & {
+  own: {
+    email: string;
+    phone: string;
+    expectedSalary: Money | null;
+    /** Every job's employer, current one included, in the order of `experiences`. */
+    employers: string[];
+    /** The CV applications can use. */
+    cv: OwnFile | null;
+    /** The file behind each certificate, in the order of `certifications` (null: none). */
+    certificateFiles: (OwnFile | null)[];
+  };
+};
+
+/** One of the owner's stored files: its upload key and display name. */
+export type OwnFile = { key: string; name: string };
+
+/** Professional bodies an engineer can be registered with. */
+export const REGISTRATION_BODIES = { EBK: "Engineers Board of Kenya (EBK)", IEK: "Institution of Engineers of Kenya (IEK)" } as const;
+export type RegistrationBody = keyof typeof REGISTRATION_BODIES;
+
+/** When the engineer can start (preferences step). */
+export const AVAILABILITY = ["Available now", "Two weeks notice", "One month notice", "Three months notice", "Not looking right now"] as const;
+
+/** Most rows a list step keeps (experience, education, certificates, portfolio). */
+export const MAX_ROWS = 20;
+
+/** Validated values for each builder step (ProfileService.saveStep). Text is trimmed plain text. */
+export type StepValues = {
+  basics: { headline: string; discipline: string; subDiscipline: string | null; yearsExperience: number | null; location: string; bio: string | null };
+  experience: { experiences: { title: string; employer: string; location: string | null; start: ISODate; end: ISODate | null; summary: string | null }[] };
+  education: { education: Education[] };
+  skills: { skills: string[]; software: string[] };
+  certifications: {
+    registration: { body: string; number: string } | null;
+    certifications: { name: string; issuer: string; year: number | null; fileKey: string | null }[];
+  };
+  portfolio: { portfolio: PortfolioItem[] };
+  preferences: { availability: string; expectedSalary: number | null; cvKey: string | null };
+};

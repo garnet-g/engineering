@@ -10,12 +10,14 @@ import type {
   TotpResult,
   VerifyEmailResult,
 } from "./auth";
+import type { Application, ApplicationStatus, ApplyInput } from "./applications";
 import type { Company } from "./companies";
 import type { FormState, Page } from "./core";
 import type { CityCount, CompanyRef, JobDetail, JobFilters, JobStatus, JobSummary } from "./jobs";
 import type { Plan } from "./plans";
-import type { EngineerProfile } from "./profiles";
+import type { Completeness, EngineerProfile, OwnProfile, ProfileStep, StepValues, Visibility } from "./profiles";
 import type { ContactMessage } from "./site";
+import type { SignRequest, SignedUpload, UploadInfo } from "./uploads";
 
 /** Sign-in and the signed-in user. The session keeps only ids; the user is re-read on every request. */
 export interface AuthService {
@@ -160,7 +162,27 @@ export interface JobService {
   toggleSaved(userId: string, jobId: string): Promise<{ saved: boolean } | null>;
 }
 
-export interface ApplicationService {}
+/** Job applications. Applying needs a verified email address and a profile at least 60 percent complete. */
+export interface ApplicationService {
+  /**
+   * Apply for the live job `slug` as engineer `userId`. `input.cvKey` must be a `cv` upload
+   * `userId` owns (or null). Refused with a FormState (nothing stored) when the job is not live or
+   * unknown, the user already applied for it ("You have already applied for this job."), the
+   * email address is not verified, the profile is under 60 percent, or the CV is not theirs. On
+   * success the application is stored with status `submitted` and returned as the engineer sees it
+   * (no employer notes). Called by signed-in engineers only.
+   */
+  apply(userId: string, slug: string, input: ApplyInput): Promise<Application | FormState>;
+
+  /**
+   * The user's applications, newest first, 10 a page, filtered by `status` (null: all). A page past
+   * the last is clamped to the last. Never includes employer notes. Called by signed-in engineers only.
+   */
+  myApplications(userId: string, status: ApplicationStatus | null, page: number): Promise<Page<Application>>;
+
+  /** The user's application for the job `slug`, or null when they have not applied. Called by signed-in engineers only. */
+  forJob(userId: string, slug: string): Promise<Application | null>;
+}
 
 /** Engineer profiles. */
 export interface ProfileService {
@@ -173,6 +195,29 @@ export interface ProfileService {
    * included, so the page is a true preview. Called by anyone.
    */
   getPublic(handle: string, viewer: CurrentUser | null): Promise<EngineerProfile | null>;
+
+  /**
+   * The engineer's own profile for the builder: the public preview plus the `own` fields only
+   * they may see. A new engineer gets an empty profile (made on first call). Called by the engineer.
+   */
+  getOwn(userId: string): Promise<OwnProfile>;
+
+  /**
+   * Replace one builder step's fields with `values` (already validated; see StepValues) and return
+   * the saved profile, or a FormState of field errors (for example a file key the user does not
+   * own). Changing a registration or a certificate clears its verified flag. Visibility and the
+   * per-field privacy switches are not touched, so a save never exposes a hidden field. Called by the engineer.
+   */
+  saveStep<S extends ProfileStep>(userId: string, step: S, values: StepValues[S]): Promise<OwnProfile | FormState>;
+
+  /** Set who may open the profile page; returns the saved profile. Called by the engineer. */
+  setVisibility(userId: string, visibility: Visibility): Promise<OwnProfile>;
+
+  /**
+   * How complete `profile` is. Each of the seven steps counts equally; `missing` lists the steps
+   * still to do with a short label each. The value the profile already carries in `completeness`.
+   */
+  completeness(profile: EngineerProfile): Completeness;
 }
 
 /** Employers' public pages and the employer directory. */
@@ -196,7 +241,29 @@ export interface EmployerService {
 
 export interface MessagingService {}
 export interface NotificationService {}
-export interface UploadService {}
+/**
+ * File uploads (base spec 5.5): pdf, png, jpg or webp (per kind, see KIND_TYPES), 10 MB at most.
+ * Documents are only ever shown through `signedUrl`, never a public address.
+ */
+export interface UploadService {
+  /**
+   * Permission to upload one file. Checks kind, extension, declared content type and size
+   * (checkUpload) and that the user's role may upload the kind; returns `{ error }` otherwise. The
+   * key is random (never built from the file name) and works once, for this user, for 15 minutes;
+   * storage checks the size and the file's first bytes against the type. Called by signed-in users.
+   */
+  sign(userId: string, req: SignRequest): Promise<SignedUpload | { error: string }>;
+
+  /** The finished upload `key` when `userId` uploaded it, else null (unknown, unfinished or someone else's). */
+  get(key: string, userId: string): Promise<UploadInfo | null>;
+
+  /**
+   * A short-lived link (10 minutes) to the file for `viewerId`, or null when the viewer may not see
+   * it or there is no such file. For now only the uploader may; employers reading an application
+   * come later. Called by signed-in users.
+   */
+  signedUrl(key: string, viewerId: string): Promise<string | null>;
+}
 
 /** Plans for the pricing page. This app never takes money; checkout is the billing service's. */
 export interface PlanService {

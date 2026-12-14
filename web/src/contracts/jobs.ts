@@ -36,7 +36,12 @@ export type JobDetail = JobSummary & {
   applicantCount: number;
   status: JobStatus;
   similar: JobSummary[];
+  /** Extra questions the employer asks applicants (P04), in order; absent or empty when none. */
+  questions?: JobQuestion[];
 };
+
+/** One extra apply question. `id` keys the answer in `Application.answers`. Plain text. */
+export type JobQuestion = { id: string; label: string; required: boolean };
 
 // Option tables, copied from frontend/contracts/models.py. Keys are the values used in URLs.
 export const DISCIPLINES = { civil: "Civil", electrical: "Electrical", mechanical: "Mechanical", software: "Software" } as const;

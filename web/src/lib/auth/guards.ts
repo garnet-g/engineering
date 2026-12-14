@@ -131,6 +131,23 @@ export function identifierLimit(key: IdentifierLimitKey, identifier: string, ip:
   return limiter(`id:${key}:any`, IDENTIFIER_LIMITS_UNKNOWN_CLIENT[key] ?? IDENTIFIER_LIMITS[key]).hit(id).allowed;
 }
 
+/**
+ * Per-user limits for signed-in work that costs something (storage, an employer's inbox), counted
+ * by user id in both service modes. Generous: they only stop scripts and runaway clients.
+ */
+export const USER_ACTION_LIMITS = {
+  uploadSign: { max: 30, windowMs: 10 * 60_000 },
+  apply: { max: 20, windowMs: 10 * 60_000 },
+  profileSave: { max: 120, windowMs: 10 * 60_000 },
+} as const;
+
+export type UserActionKey = keyof typeof USER_ACTION_LIMITS;
+
+/** Count one use of `key` by `userId`; a refusal carries whole seconds to wait. */
+export function userActionLimit(key: UserActionKey, userId: string): FixedWindowResult {
+  return limiter(`user:${key}`, USER_ACTION_LIMITS[key]).hit(userId);
+}
+
 /** Forget every public-action and identifier count (tests). */
 export function resetPublicActionLimits(): void {
   (globalThis as G).__ecLimits?.clear();

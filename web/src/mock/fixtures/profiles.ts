@@ -1,6 +1,6 @@
 import "server-only";
 import type { Money } from "@/contracts/core";
-import type { Certification, Education, Experience, PortfolioItem, Registration, Visibility } from "@/contracts/profiles";
+import type { Certification, Education, Experience, OwnFile, PortfolioItem, Registration, Visibility } from "@/contracts/profiles";
 
 /* Fictional engineer profiles for the mock services. People, schools and contact details are made up;
    employers are the fictional fixture companies. Emails use example.com, phone numbers a test range. */
@@ -26,15 +26,22 @@ export type StoredProfile = {
   /** Every experience carries its employer here; the service drops the current one when hidden. */
   experiences: (Experience & { employer: string })[];
   education: Education[];
-  certifications: Certification[];
+  /** `file` is the uploaded certificate, if any: only its owner ever sees it. */
+  certifications: (Certification & { file?: OwnFile | null })[];
   portfolio: PortfolioItem[];
   registration: Registration | null;
   visibility: Visibility;
   privacy: Privacy;
   email: string;
   phone: string;
-  expectedSalary: Money;
+  expectedSalary: Money | null;
+  /** The CV applications can use (an upload of kind cv). */
+  cv?: OwnFile | null;
 };
+
+/** The demo engineer's CV upload (seeded by the mock upload service). */
+export const DEMO_CV_KEY = `up_${"demo-cv-wanjiru-kamau".padEnd(32, "0")}`;
+export const DEMO_CV_NAME = "Wanjiru Kamau CV.pdf";
 
 /** The demo engineer's own profile (public, every switch off). */
 export const OWN_HANDLE = "wanjiru-kamau";
@@ -78,6 +85,7 @@ export function buildProfiles(): StoredProfile[] {
       email: "wanjiru.kamau@example.com",
       phone: "+254700000101",
       expectedSalary: KES(320_000),
+      cv: { key: DEMO_CV_KEY, name: DEMO_CV_NAME },
     },
     {
       ownerId: "u-eng-amina",

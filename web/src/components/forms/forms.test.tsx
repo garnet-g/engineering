@@ -134,4 +134,9 @@ describe("Stepper", () => {
     expect(screen.getByText("Education").closest("li")).toHaveAttribute("aria-current", "step");
     expect(screen.queryByRole("link", { name: /Education/ })).toBeNull();
   });
+
+  it("the scrolling list contains its own screen-reader text (absolute spans would otherwise widen a phone page)", () => {
+    render(<Stepper current="b" steps={[{ key: "a", label: "A" }, { key: "b", label: "B" }]} />);
+    expect(screen.getByRole("list")).toHaveClass("relative", "overflow-x-auto");
+  });
 });

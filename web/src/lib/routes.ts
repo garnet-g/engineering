@@ -8,6 +8,7 @@ export const ROUTES = {
   "jobs.detail": "/jobs/:slug",
   "jobs.gone": "/jobs/:slug/gone",
   "jobs.apply": "/jobs/:slug/apply",
+  "jobs.apply_done": "/jobs/:slug/apply/done",
   "jobs.by_discipline": "/jobs/discipline/:discipline",
   "jobs.by_location": "/jobs/location/:location",
   "employers.directory": "/companies",

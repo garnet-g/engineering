@@ -39,6 +39,14 @@ function employersOnly(path: string): Case[] {
   return EVERYONE.map((as) => ({ path, as, status: as.startsWith("employer_") ? 200 : 404 }));
 }
 
+/** Engineer pages: the demo engineer gets `ok`, visitors go to login, every other account gets 403. */
+function engineerOnly(path: string, ok = 200): Case[] {
+  return EVERYONE.map((as) => ({ path, as, status: as === "engineer" ? ok : as === "anon" ? 307 : 403 }));
+}
+
+/** A key that was never issued (the mock upload route answers 404 for it, to everyone). */
+export const UNKNOWN_UPLOAD_KEY = `up_${"a".repeat(32)}`;
+
 export const MANIFEST: Case[] = [
   ...everyone("/"),
   ...everyone("/jobs"),
@@ -106,6 +114,20 @@ export const MANIFEST: Case[] = [
   // Social sign-in is a POST (flows.spec.ts); a GET changes nothing for anyone.
   ...everyone("/oauth/google", 405),
   ...everyone("/oauth/facebook", 404),
+  // Task 8: profile builder, apply flow, uploads.
+  ...engineerOnly("/me/profile"),
+  ...engineerOnly("/me/profile?saved=%3Cscript%3E"),
+  ...engineerOnly("/me/profile/basics"),
+  ...engineerOnly("/me/profile/certifications"),
+  ...engineerOnly("/me/profile/no-such-step", 404),
+  ...engineerOnly(`/jobs/${LIVE_SLUG}/apply`),
+  ...engineerOnly(`/jobs/${EXPIRED_SLUG}/apply`, 307), // back to the job page, which answers 410
+  // The confirmation is below the middleware rule (/jobs/*/apply is one page), so its own guard
+  // answers: login for visitors, the 403 page (a redirect) for other roles, and the apply page for
+  // an engineer who has not applied.
+  ...everyone(`/jobs/${LIVE_SLUG}/apply/done`, 307),
+  ...everyone("/api/uploads/sign", 405), // POST only
+  ...everyone(`/api/mock-upload/${UNKNOWN_UPLOAD_KEY}`, 404),
 ];
 
 /** Route files the walk does not visit (route patterns as in the file tree, groups removed). */

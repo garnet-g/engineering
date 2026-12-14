@@ -419,3 +419,32 @@ describe("middleware: origin check on unsafe methods", () => {
     expect((await middleware(authReq("/jobs", { method: "HEAD" }))).status).toBe(200);
   });
 });
+
+describe("middleware: Task 8 routes", () => {
+  it("apply anonymous redirects to login with next", async () => {
+    const path = `/jobs/${LIVE_SLUG}/apply`;
+    const res = await middleware(authReq(path));
+    expect(res.status).toBe(307);
+    expect(locationOf(res)).toBe(`${BASE}/login?next=${encodeURIComponent(path)}`);
+  });
+
+  it("an anonymous apply POST (a form or action) is sent to login too, never run", async () => {
+    const path = `/jobs/${LIVE_SLUG}/apply`;
+    const action = await middleware(authReq(path, { method: "POST", headers: { origin: BASE, "next-action": "abc" } }));
+    expect(action.status).toBe(401);
+    expect(action.headers.get("x-action-redirect")).toBe(`/login?next=${encodeURIComponent(path)};push`);
+  });
+
+  it("guards the profile builder", async () => {
+    expect(new URL(locationOf(await middleware(authReq("/me/profile/basics")))!).pathname).toBe("/login");
+    const { cookie } = await sessionCookieFor("employer_owner");
+    expect((await middleware(authReq("/me/profile", { cookie }))).status).toBe(403);
+  });
+
+  it("refuses a cross-origin upload sign or mock upload", async () => {
+    for (const [method, path] of [["POST", "/api/uploads/sign"], ["PUT", `/api/mock-upload/up_${"a".repeat(32)}`]] as const) {
+      const res = await middleware(authReq(path, { method, headers: { origin: "https://evil.example" } }));
+      expect(res.status, path).toBe(403);
+    }
+  });
+});

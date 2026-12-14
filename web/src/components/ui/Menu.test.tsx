@@ -1,12 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import Link from "next/link";
 import { describe, expect, it } from "vitest";
 import { Menu } from "./Menu";
 
 function Example() {
   return (
     <Menu label="Account menu" trigger={<span>WK</span>}>
-      <a href="/me/profile">Your profile</a>
-      <a href="/me">Dashboard</a>
+      <Link href="/me/profile">Your profile</Link>
+      <Link href="/me">Dashboard</Link>
       <button type="button">Log out</button>
     </Menu>
   );

@@ -9,7 +9,7 @@ export function Stepper({ steps, current, label = "Progress" }: { steps: Step[];
   const at = Math.max(0, steps.findIndex((s) => s.key === current));
   return (
     <nav aria-label={label} className="min-w-0 max-w-full">
-      <ol className="no-scrollbar flex gap-2 overflow-x-auto pb-1 text-sm">
+      <ol className="no-scrollbar relative flex gap-2 overflow-x-auto pb-1 text-sm">
         {steps.map((s, i) => {
           const state = i < at ? "done" : i === at ? "current" : "todo";
           const inner = (

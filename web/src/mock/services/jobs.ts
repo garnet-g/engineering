@@ -146,6 +146,7 @@ export class MockJobService implements JobService {
       applicantCount: job.applicantCount,
       status,
       similar: ranked.slice(0, SIMILAR).map((j) => summary(j, saved)),
+      questions: (job.questions ?? []).map((q) => ({ ...q })),
     };
   }
 

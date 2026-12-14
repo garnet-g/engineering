@@ -39,6 +39,18 @@ export const ENDPOINTS: Endpoint[] = [
   { service: "jobs", method: "toggleSaved", http: "POST", path: "/me/saved-jobs/{jobId}/toggle", auth: "engineer", response: "{ saved: boolean } (404 unless the job is live)" },
   // profiles: the backend filters by the session token's user (anonymous without one).
   { service: "profiles", method: "getPublic", http: "GET", path: "/engineers/{handle}", auth: "none", response: "EngineerProfile, already filtered for the viewer (404 when unknown or not visible to the viewer)" },
+  { service: "profiles", method: "getOwn", http: "GET", path: "/me/profile", auth: "engineer", response: "OwnProfile (an empty profile is made for a new engineer)" },
+  { service: "profiles", method: "saveStep", http: "PUT", path: "/me/profile/steps/{step}", auth: "engineer", request: "StepValues[step]", response: "OwnProfile (404 for an unknown step; 422 { errors: { field: [message] } })" },
+  { service: "profiles", method: "setVisibility", http: "PUT", path: "/me/profile/visibility", auth: "engineer", request: "{ visibility }", response: "OwnProfile" },
+  { service: "profiles", method: "completeness", http: "GET", path: "/me/profile/completeness", auth: "engineer", response: "Completeness (the BFF reads it from EngineerProfile.completeness and does not call this)" },
+  // uploads: PUT the bytes to the returned url with `fields` as headers; storage checks size and the first bytes.
+  { service: "uploads", method: "sign", http: "POST", path: "/uploads", auth: "user", request: "{ kind, filename, size, contentType }", response: "{ url, fields, key } (422 { error })" },
+  { service: "uploads", method: "get", http: "GET", path: "/uploads/{key}", auth: "user", response: "UploadInfo (404 unless the caller uploaded it and it is complete)" },
+  { service: "uploads", method: "signedUrl", http: "GET", path: "/uploads/{key}/signed-url", auth: "user", response: "{ url } valid 10 minutes (404 when the caller may not see the file)" },
+  // applications
+  { service: "applications", method: "apply", http: "POST", path: "/jobs/{slug}/applications", auth: "engineer", request: "ApplyInput", response: "Application (409 { message } when already applied; 422 { errors, formErrors } for gates and fields)" },
+  { service: "applications", method: "myApplications", http: "GET", path: "/me/applications", auth: "engineer", request: "status, page (query)", response: "Page<Application> (no employer notes)" },
+  { service: "applications", method: "forJob", http: "GET", path: "/me/applied-jobs/{slug}", auth: "engineer", response: "Application (404 when the caller has not applied)" },
   // employers
   { service: "employers", method: "directory", http: "GET", path: "/companies", auth: "none", request: "q, page (query)", response: "Page<Company>" },
   { service: "employers", method: "getPublic", http: "GET", path: "/companies/{slug}", auth: "none", response: "Company (404 when unknown)" },

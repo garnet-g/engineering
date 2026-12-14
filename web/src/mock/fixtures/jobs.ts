@@ -12,6 +12,14 @@ export const EXPIRED_SLUG = "site-engineer-drainage-kilele-construction";
 export const SCENARIO_EXPIRED_SLUG = "senior-structural-engineer-mara-structures";
 export const UNVERIFIED_COMPANY = "maji-works";
 
+/** Extra apply questions, by job slug (P04). Other jobs ask none. */
+export const QUESTIONS: Readonly<Record<string, readonly { id: string; label: string; required: boolean }[]>> = {
+  "electrical-design-engineer-savanna-grid": [
+    { id: "q-notice", label: "How much notice do you need to give?", required: true },
+    { id: "q-solar", label: "Tell us about a solar or grid project you worked on.", required: false },
+  ],
+};
+
 /** Jobs each demo user has already saved. */
 export const SAVED: Readonly<Record<string, readonly string[]>> = { "u-eng-wanjiru": ["j-109", "j-122"] };
 
@@ -198,6 +206,7 @@ export function buildJobs(now: Date): JobDetail[] {
       applicantCount: applicants,
       status: status ?? "live",
       similar: [],
+      questions: (QUESTIONS[`${slugify(title)}-${co}`] ?? []).map((q) => ({ ...q })),
     };
   });
 }
