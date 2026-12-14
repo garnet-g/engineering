@@ -38,8 +38,8 @@ export function ContactForm({ topic, job }: Props) {
       <FormErrors state={state} />
       {/* Honeypot: off screen, out of the tab order and hidden from assistive tech. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
-        <label htmlFor="f-website">Leave this empty</label>
-        <input id="f-website" type="text" name={HONEYPOT} tabIndex={-1} autoComplete="off" defaultValue="" />
+        <label htmlFor="f-company-url-confirm">Leave this empty</label>
+        <input id="f-company-url-confirm" type="text" name={HONEYPOT} tabIndex={-1} autoComplete="off" defaultValue="" />
       </div>
       <Select name="topic" label="Topic" options={TOPIC_OPTIONS} defaultValue={v("topic") ?? topic} />
       {job && (

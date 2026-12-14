@@ -1,4 +1,5 @@
 import "server-only";
+import { isIP } from "node:net";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { AdminPermission, CompanyRole, CurrentUser, Role } from "@/contracts/auth";
@@ -73,33 +74,51 @@ export function resetPublicActionLimits(): void {
   (globalThis as G).__ecPublicLimits?.clear();
 }
 
-/** IPv4 or IPv6 characters only, at most 45 long: anything else is not an address. */
-const IP = /^[0-9a-fA-F:.]{2,45}$/;
+/** Largest TRUSTED_PROXY_HOPS taken seriously; anything else is treated as 0 (no trusted proxy). */
+const MAX_PROXY_HOPS = 10;
 
 /**
- * The client's address: the first X-Forwarded-For hop, else X-Real-IP, else null. Deployment
- * assumption: the proxy in front of Next overwrites these headers, so clients cannot choose them.
+ * How many reverse proxies in front of Next append to X-Forwarded-For and can be trusted
+ * (TRUSTED_PROXY_HOPS, an integer 0..10, default 0). Invalid values count as 0, the safe choice.
+ */
+export function trustedProxyHops(): number {
+  const raw = process.env.TRUSTED_PROXY_HOPS?.trim() ?? "";
+  if (!/^\d{1,2}$/.test(raw)) return 0;
+  const n = Number(raw);
+  return n <= MAX_PROXY_HOPS ? n : 0;
+}
+
+/**
+ * The client's address as reported by the trusted proxies, or null. With TRUSTED_PROXY_HOPS = 0
+ * (the default) the headers are ignored: anyone can send them. With N > 0 it is the Nth
+ * X-Forwarded-For entry from the right, the one the outermost trusted proxy appended; entries to
+ * its left are client-controlled and never used. X-Real-IP is never read. Too few entries or a
+ * value that is not an IP address gives null.
  */
 export async function clientIp(): Promise<string | null> {
-  const h = await headers();
-  const first = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip")?.trim();
-  return first && IP.test(first) ? first : null;
+  const hops = trustedProxyHops();
+  if (hops === 0) return null;
+  const entries = ((await headers()).get("x-forwarded-for") ?? "").split(",").map((e) => e.trim());
+  if (entries.length < hops) return null;
+  const candidate = entries[entries.length - hops] ?? "";
+  return isIP(candidate) ? candidate : null;
 }
 
 export type PublicActionGate =
   | { allowed: true; user: CurrentUser | null; clientIp: string | null }
-  | { allowed: false; user: CurrentUser | null; clientIp: string | null; retryAfter: number };
+  | { allowed: false; retryAfter: number };
 
 /**
  * The guard for public actions (anyone may call them). Never redirects; a stale or tampered
  * session is simply nobody. Counts this call against the client's fixed-window limit for `key`
- * (keyed on clientIp(), or "unknown"), in both service modes. Public Server Actions call it first.
+ * (keyed on clientIp(), or "unknown"), in both service modes. A refused call returns before the
+ * session is looked up, so spam never reaches the backend. Public Server Actions call it first.
  */
 export async function publicActionGuard(key: PublicActionKey): Promise<PublicActionGate> {
   const ip = await clientIp();
   const verdict = limiterFor(key).hit(ip ?? "unknown");
-  const user = await getCurrentUser();
-  return verdict.allowed ? { allowed: true, user, clientIp: ip } : { allowed: false, user, clientIp: ip, retryAfter: verdict.retryAfter };
+  if (!verdict.allowed) return { allowed: false, retryAfter: verdict.retryAfter };
+  return { allowed: true, user: await getCurrentUser(), clientIp: ip };
 }
 
 /**

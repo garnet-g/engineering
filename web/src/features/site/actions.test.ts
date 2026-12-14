@@ -8,7 +8,7 @@ import { getStore, resetStore } from "@/mock/store";
 import { resetPublicActionLimits } from "@/lib/auth/guards";
 import { contactAction } from "./actions";
 
-const HEADERS = { host: "localhost:3000", "next-action": "x", referer: "http://localhost:3000/contact", "x-forwarded-for": "203.0.113.7, 10.0.0.1" };
+const HEADERS = { host: "localhost:3000", "next-action": "x", referer: "http://localhost:3000/contact", "x-forwarded-for": "198.51.100.66, 203.0.113.7" };
 
 const LIVE_SLUG = "electrical-design-engineer-savanna-grid";
 
@@ -22,6 +22,7 @@ const GOOD = { name: "Amina Otieno", email: "amina@example.com", topic: "general
 
 beforeEach(() => {
   vi.stubEnv("SERVICES", "mock");
+  vi.stubEnv("TRUSTED_PROXY_HOPS", "1");
   resetStore();
   setMockCookies({});
   setMockHeaders(HEADERS);
@@ -133,23 +134,40 @@ describe("contactAction abuse control", () => {
     expect(contactMessagesInStore(getStore())).toHaveLength(7);
   });
 
-  it("keys on the first X-Forwarded-For hop; no usable address shares the 'unknown' bucket", async () => {
+  it("keys on the address the trusted proxy appended; a rotated leftmost entry cannot change it", async () => {
     for (let i = 0; i < 5; i++) {
-      setMockHeaders({ ...HEADERS, "x-forwarded-for": `203.0.113.7, 10.0.0.${i}` });
-      await contactAction(idleForm(), form(GOOD));
+      setMockHeaders({ ...HEADERS, "x-forwarded-for": `10.0.0.${i}, 203.0.113.7` });
+      expect((await contactAction(idleForm(), form(GOOD))).status).toBe("ok");
     }
+    setMockHeaders({ ...HEADERS, "x-forwarded-for": "10.9.9.9, 203.0.113.7" });
     expect((await contactAction(idleForm(), form(GOOD))).status).toBe("error");
+    // Only the trusted value is recorded / forwarded, never the client-chosen entries.
+    expect(new Set(contactMessagesInStore(getStore()).map((m) => m.clientIp))).toEqual(new Set(["203.0.113.7"]));
+  });
+
+  it("no usable address shares the 'unknown' bucket and forwards nothing", async () => {
     const { "x-forwarded-for": _drop, ...noXff } = HEADERS;
     void _drop;
     setMockHeaders(noXff);
     expect((await contactAction(idleForm(), form(GOOD))).status).toBe("ok");
-    setMockHeaders({ ...HEADERS, "x-forwarded-for": "<script>, 1.2.3.4" });
+    setMockHeaders({ ...HEADERS, "x-forwarded-for": "1.2.3.4, <script>" });
     await contactAction(idleForm(), form(GOOD));
-    expect(contactMessagesInStore(getStore()).map((m) => m.clientIp).slice(-2)).toEqual([null, null]);
+    expect(contactMessagesInStore(getStore()).map((m) => m.clientIp)).toEqual([null, null]);
+  });
+
+  it("with TRUSTED_PROXY_HOPS=0 a spoofed header is ignored: one shared bucket, nothing forwarded", async () => {
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "0");
+    for (let i = 0; i < 5; i++) {
+      setMockHeaders({ ...HEADERS, "x-forwarded-for": `198.51.100.${i}`, "x-real-ip": `198.51.100.${i}` });
+      expect((await contactAction(idleForm(), form(GOOD))).status).toBe("ok");
+    }
+    setMockHeaders({ ...HEADERS, "x-forwarded-for": "198.51.100.200" });
+    expect((await contactAction(idleForm(), form(GOOD))).status).toBe("error");
+    expect(contactMessagesInStore(getStore()).every((m) => m.clientIp === null)).toBe(true);
   });
 
   it("a filled honeypot pretends success and sends nothing", async () => {
-    const r = await contactAction(idleForm(), form({ ...GOOD, website: "http://spam.example" }));
+    const r = await contactAction(idleForm(), form({ ...GOOD, company_url_confirm: "http://spam.example" }));
     expect(r.status).toBe("ok");
     expect(r.message).toMatch(/thank/i);
     expect(contactMessagesInStore(getStore())).toHaveLength(0);

@@ -31,6 +31,12 @@ describe("endpoints table", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
+  it("no two endpoints share a method and path", () => {
+    const routes = ENDPOINTS.map((e) => `${e.http} ${e.path.split("?")[0]}`);
+    const dupes = routes.filter((r, i) => routes.indexOf(r) !== i);
+    expect(dupes).toEqual([]);
+  });
+
   it("no path can be captured by another endpoint's {param} with the same method", () => {
     const isParam = (s: string) => /^\{.+\}$/.test(s);
     const segs = (p: string) => p.split("?")[0]!.split("/").filter(Boolean);

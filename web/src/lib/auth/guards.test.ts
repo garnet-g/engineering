@@ -5,8 +5,13 @@ import { sessionCookieFor } from "../../../test/session";
 import type { AccountKey } from "@/mock/fixtures/users";
 import { resetStore } from "@/mock/store";
 import { getCurrentUser } from "./current-user";
+import { MockAuthService } from "@/mock/services/auth";
 import {
+  clientIp,
   currentPage,
+  publicActionGuard,
+  resetPublicActionLimits,
+  trustedProxyHops,
   requireAnyPermission,
   requireCompanyRole,
   requirePermission,
@@ -26,7 +31,10 @@ beforeEach(() => {
   setMockCookies({});
   setMockHeaders({ host: "localhost:3000" });
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 describe("anonymous", () => {
   it("requireRole redirects even when middleware is bypassed", async () => {
@@ -140,5 +148,84 @@ describe("signed in", () => {
     vi.stubEnv("SESSION_SECRET", "s".repeat(40));
     setMockCookies({});
     expect(await redirectTarget(() => requireUser())).toBe("/login?next=%2F");
+  });
+});
+
+describe("clientIp and TRUSTED_PROXY_HOPS", () => {
+  const xff = (v: string, extra: Record<string, string> = {}) => setMockHeaders({ host: "localhost:3000", "x-forwarded-for": v, ...extra });
+
+  it("reads TRUSTED_PROXY_HOPS as a small non-negative integer, default 0", () => {
+    for (const [v, n] of [[undefined, 0], ["", 0], ["0", 0], ["1", 1], ["2", 2], ["-1", 0], ["1.5", 0], ["abc", 0], ["99", 0]] as const) {
+      if (v === undefined) vi.stubEnv("TRUSTED_PROXY_HOPS", undefined as unknown as string);
+      else vi.stubEnv("TRUSTED_PROXY_HOPS", v);
+      expect(trustedProxyHops()).toBe(n);
+    }
+  });
+
+  it("hops=0 ignores X-Forwarded-For and X-Real-IP entirely", async () => {
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "0");
+    xff("203.0.113.7", { "x-real-ip": "203.0.113.8" });
+    expect(await clientIp()).toBeNull();
+  });
+
+  it("hops=1 takes the rightmost address", async () => {
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "1");
+    xff("198.51.100.1, 10.0.0.2 , 203.0.113.7");
+    expect(await clientIp()).toBe("203.0.113.7");
+  });
+
+  it("hops=2 takes the second address from the right", async () => {
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "2");
+    xff("198.51.100.1, 203.0.113.7, 10.0.0.2");
+    expect(await clientIp()).toBe("203.0.113.7");
+    xff("2001:db8::1, 10.0.0.2");
+    expect(await clientIp()).toBe("2001:db8::1");
+  });
+
+  it("fewer entries than hops, no header, or a non-IP value gives null", async () => {
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "2");
+    xff("203.0.113.7");
+    expect(await clientIp()).toBeNull();
+    setMockHeaders({ host: "localhost:3000", "x-real-ip": "203.0.113.7" });
+    expect(await clientIp()).toBeNull();
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "1");
+    xff("203.0.113.7, evil<host>");
+    expect(await clientIp()).toBeNull();
+    xff("203.0.113.7, ");
+    expect(await clientIp()).toBeNull();
+  });
+
+  it("a spoofed leftmost entry cannot change the result", async () => {
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "1");
+    const seen = new Set<string | null>();
+    for (const spoof of ["1.1.1.1", "2.2.2.2, 3.3.3.3", "", "unknown"]) {
+      xff(`${spoof ? `${spoof}, ` : ""}203.0.113.7`);
+      seen.add(await clientIp());
+    }
+    expect([...seen]).toEqual(["203.0.113.7"]);
+  });
+});
+
+describe("publicActionGuard", () => {
+  beforeEach(() => {
+    resetPublicActionLimits();
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "1");
+    setMockHeaders({ host: "localhost:3000", "x-forwarded-for": "9.9.9.9, 203.0.113.7" });
+  });
+
+  it("returns the trusted address and the user while allowed", async () => {
+    await signIn("engineer");
+    const gate = await publicActionGuard("contact");
+    expect(gate).toMatchObject({ allowed: true, clientIp: "203.0.113.7" });
+    expect(gate.allowed && gate.user?.role).toBe("engineer");
+  });
+
+  it("does not look the session up once the limit refuses (spam never reaches the backend)", async () => {
+    await signIn("engineer");
+    for (let i = 0; i < 5; i++) await publicActionGuard("contact");
+    const getUser = vi.spyOn(MockAuthService.prototype, "getUser");
+    const gate = await publicActionGuard("contact");
+    expect(gate.allowed).toBe(false);
+    expect(getUser).not.toHaveBeenCalled();
   });
 });
