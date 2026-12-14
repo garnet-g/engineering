@@ -58,4 +58,4 @@ Open http://localhost:3000. In development the site runs on built-in sample data
 
 ## Status
 
-Frontend in progress: 7 of 19 build tasks done. See [build status](docs/build-status.md).
+Frontend in progress: 7 of 19 build tasks done, Task 8 in progress. See [build status](docs/build-status.md).

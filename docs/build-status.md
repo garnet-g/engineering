@@ -12,17 +12,16 @@ Last updated 14 December 2026. The frontend is built task by task from the [buil
 | 4 | Home page, job search with filters, job detail |
 | 5 | Sessions, role guards, demo accounts, /dev toolbar |
 | 6 | Company pages, engineer profiles, pricing, about, help, contact, terms, privacy, error pages, sitemap |
-| 7 | Log in, sign up, two-step codes, email and phone checks, password reset |
+| 7 | Log in, sign up, two-step codes, email and phone checks, password reset, per-account sign-in limits |
 
 ## In progress
 
-Task 7 fix round. It replaces the shared per-address sign-in limit with per-account limits, so one person cannot lock everyone out of login when the proxy setting is missing. It also moves focus to the first error, makes social sign-in a POST, and ties two sign-up calls to a short-lived token. Unit tests pass. The browser tests and the review are still to run.
+Task 8: file uploads, profile builder, applying for jobs.
 
 ## Still to build
 
 | Task | What it covers |
 |---|---|
-| 8 | File uploads, profile builder, applying for jobs |
 | 9 | Engineer area: applications, saved jobs, alerts |
 | 10 | Notifications and settings |
 | 11 | Messages and interviews |
