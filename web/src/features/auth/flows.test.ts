@@ -442,16 +442,30 @@ describe("forgotAction / resetAction", () => {
     expect(outboxInStore(getStore()).filter((m) => m.kind === "reset_password")).toHaveLength(1);
   });
 
-  it("a 4th request for one identifier within an hour is quietly limited with the same answer", async () => {
+  it("with no client address, a 6th request for one identifier within an hour is quietly limited with the same answer", async () => {
     const reset = vi.spyOn(MockAuthService.prototype, "requestPasswordReset");
     const answers: FormState[] = [];
-    for (const identifier of [eng.email, eng.email.toUpperCase(), ` ${eng.email} `, eng.email]) answers.push(await forgotAction(idleForm(), form({ identifier })));
+    for (const identifier of [eng.email, eng.email.toUpperCase(), ` ${eng.email} `, eng.email, eng.email, eng.email]) answers.push(await forgotAction(idleForm(), form({ identifier })));
     expect(answers.every((a) => JSON.stringify(a) === JSON.stringify(answers[0]))).toBe(true);
-    expect(answers[3]).toEqual({ status: "ok", values: {}, errors: {}, formErrors: [], message: NEUTRAL });
-    expect(reset).toHaveBeenCalledTimes(3);
-    expect(outboxInStore(getStore()).filter((m) => m.kind === "reset_password")).toHaveLength(3);
+    expect(answers[5]).toEqual({ status: "ok", values: {}, errors: {}, formErrors: [], message: NEUTRAL });
+    expect(reset).toHaveBeenCalledTimes(5);
+    expect(outboxInStore(getStore()).filter((m) => m.kind === "reset_password")).toHaveLength(5);
     await forgotAction(idleForm(), form({ identifier: "someone.else@example.com" }));
+    expect(reset).toHaveBeenCalledTimes(6);
+  });
+
+  it("with a client address: 3 an hour per identifier and address, so an attacker using up a victim's quota never blocks the victim", async () => {
+    const reset = vi.spyOn(MockAuthService.prototype, "requestPasswordReset");
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "1");
+    setMockHeaders({ ...HEADERS, "x-forwarded-for": "198.51.100.66" });
+    const attacker: FormState[] = [];
+    for (let i = 0; i < 4; i++) attacker.push(await forgotAction(idleForm(), form({ identifier: eng.email })));
+    expect(attacker[3]).toEqual(attacker[0]); // neutral even when limited
+    expect(reset).toHaveBeenCalledTimes(3);
+    setMockHeaders({ ...HEADERS, "x-forwarded-for": "203.0.113.20" });
+    expect(await forgotAction(idleForm(), form({ identifier: eng.email }))).toEqual(attacker[0]);
     expect(reset).toHaveBeenCalledTimes(4);
+    expect(outboxInStore(getStore()).filter((m) => m.kind === "reset_password")).toHaveLength(4);
   });
 
   it("reset with a good link sets the password, ends any session and goes to login", async () => {

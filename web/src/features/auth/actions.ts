@@ -183,6 +183,7 @@ async function register(
 ): Promise<FormState> {
   const values = pick(fd, kind === "engineer" ? ENGINEER_FIELDS : EMPLOYER_FIELDS);
   if (!gate.allowed) return fail(values, tooMany("sign-ups from here", gate.retryAfter));
+  const ip = gate.clientIp;
   const trap = fd.get(HONEYPOT);
   if (typeof trap === "string" && trap.trim() !== "") return afterSignup(null);
 
@@ -195,7 +196,7 @@ async function register(
     const { terms: _t, ...rest } = parsed.data;
     void _t;
     try {
-      created = await withFloor(async () => (signupAllowed(rest.email, rest.phone) ? services.auth.registerEngineer({ ...rest, acceptedTerms: true }) : null));
+      created = await withFloor(async () => (signupAllowed(rest.email, rest.phone, ip) ? services.auth.registerEngineer({ ...rest, acceptedTerms: true }) : null));
     } catch {
       return fail(values, MSG.busy);
     }
@@ -205,7 +206,7 @@ async function register(
     const { terms: _t, ...rest } = parsed.data;
     void _t;
     try {
-      created = await withFloor(async () => (signupAllowed(rest.email, rest.phone) ? services.auth.registerEmployer({ ...rest, acceptedTerms: true }) : null));
+      created = await withFloor(async () => (signupAllowed(rest.email, rest.phone, ip) ? services.auth.registerEmployer({ ...rest, acceptedTerms: true }) : null));
     } catch {
       return fail(values, MSG.busy);
     }
@@ -221,10 +222,10 @@ async function register(
   return { status: "error", values, errors, formErrors: created.formErrors };
 }
 
-/** Counts this sign-up against both its email and its phone number (3 an hour each). */
-function signupAllowed(email: string, phone: string): boolean {
-  const byEmail = identifierLimit("signup", email);
-  const byPhone = identifierLimit("signup", phone);
+/** Counts this sign-up against both its email and its phone number (3 an hour each, per client address when known). */
+function signupAllowed(email: string, phone: string, ip: string | null): boolean {
+  const byEmail = identifierLimit("signup", email, ip);
+  const byPhone = identifierLimit("signup", phone, ip);
   return byEmail && byPhone;
 }
 
@@ -275,6 +276,7 @@ export async function resendAction(_prev: FormState, fd: FormData): Promise<Form
   const channel = str(fd, "channel") === "phone" ? "phone" : "email";
   const values = { channel };
   if (!gate.allowed) return fail(values, tooMany("requests", gate.retryAfter));
+  const ip = gate.clientIp;
 
   let userId: string | null = gate.user?.id ?? null;
   // null: the signed-in user (the service checks their session); else the sign-up's challenge.
@@ -296,7 +298,7 @@ export async function resendAction(_prev: FormState, fd: FormData): Promise<Form
   try {
     const auth = (await getServices()).auth;
     await withFloor(async () => {
-      if (!userId || !identifierLimit("resend", key)) return;
+      if (!userId || !identifierLimit("resend", key, ip)) return;
       if (channel === "phone") await auth.sendPhoneOtp(userId);
       else await auth.resendEmail(userId, challenge);
     });
@@ -332,11 +334,12 @@ export async function forgotAction(_prev: FormState, fd: FormData): Promise<Form
   const gate = await publicActionGuard("forgot");
   const values = { identifier: str(fd, "identifier") };
   if (!gate.allowed) return fail(values, tooMany("requests", gate.retryAfter));
+  const ip = gate.clientIp;
   const parsed = forgotSchema.safeParse(values);
   if (!parsed.success) return fromZodError(parsed.error, values);
   try {
     await withFloor(async () => {
-      if (identifierLimit("forgot", parsed.data.identifier)) await (await getServices()).auth.requestPasswordReset(parsed.data.identifier);
+      if (identifierLimit("forgot", parsed.data.identifier, ip)) await (await getServices()).auth.requestPasswordReset(parsed.data.identifier);
     });
   } catch {
     return fail(values, MSG.busy);

@@ -25,7 +25,7 @@ export const ENDPOINTS: Endpoint[] = [
   { service: "auth", method: "resendEmail", http: "POST", path: "/auth/verify-email/resend", auth: "none", request: "{ userId, challenge } from registration; or { userId } with the signed-in user's token", response: "204 (also when the challenge is wrong or stale: nothing is sent)" },
   { service: "auth", method: "sendPhoneOtp", http: "POST", path: "/auth/phone/send", auth: "user", request: "{ userId }", response: "204" },
   { service: "auth", method: "verifyPhone", http: "POST", path: "/auth/phone/verify", auth: "user", request: "{ userId, code }", response: "{ verified: boolean }" },
-  { service: "auth", method: "requestPasswordReset", http: "POST", path: "/auth/password-reset", auth: "none", request: "{ identifier }", response: "204 (always, account or not)" },
+  { service: "auth", method: "requestPasswordReset", http: "POST", path: "/auth/password-reset", auth: "none", request: "{ identifier }", response: "204 (always, account or not; the backend re-sends or reuses an outstanding valid reset token and rate-limits sends per account, still answering 204)" },
   { service: "auth", method: "resetPassword", http: "POST", path: "/auth/password-reset/confirm", auth: "none", request: "{ token, password }", response: "{ ok: boolean }" },
   { service: "auth", method: "completeSocialSignup", http: "POST", path: "/auth/social/complete", auth: "none", request: "{ userId, role, challenge }", response: "204 (401 for a wrong, stale or spent challenge)" },
   // jobs: query params use the URL names of JobFilters (q, discipline, location, type, remote,

@@ -95,6 +95,11 @@ export interface AuthService {
   /**
    * Email a password reset link (valid 1 hour) when `identifier` (email or phone) names an account;
    * otherwise nothing. Same answer and similar timing either way. Called by anyone.
+   *
+   * Backend duties, so the owner can always get a link however others use this: while an earlier
+   * reset link for the account is still valid, re-send or reuse it rather than issuing more; and
+   * rate-limit sends per account (the BFF limits per identifier and client address, which an
+   * attacker can spread over many addresses). Over that limit still answer 204 and send nothing.
    */
   requestPasswordReset(identifier: string): Promise<void>;
 

@@ -3,7 +3,7 @@ import { isIP } from "node:net";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { AdminPermission, CompanyRole, CurrentUser, Role } from "@/contracts/auth";
-import { FixedWindowLimiter } from "@/lib/rate-limit";
+import { FixedWindowLimiter, type FixedWindowResult } from "@/lib/rate-limit";
 import { href } from "@/lib/routes";
 import { getCurrentUser } from "./current-user";
 import { normaliseIdentifier } from "./identifier";
@@ -70,16 +70,29 @@ export const PUBLIC_ACTION_LIMITS = {
 export type PublicActionKey = keyof typeof PUBLIC_ACTION_LIMITS;
 
 /**
- * Keys that still count against one shared "unknown" bucket when no client address can be trusted.
- * Only the contact form: for the sign-in keys a shared bucket would let one visitor lock everyone
- * out, so they rely on the per-identifier, per-account and per-challenge limits instead.
+ * With no trusted client address, every visitor would share one bucket, so one visitor could lock
+ * everyone out. Instead:
+ * - contact keeps a shared "unknown" bucket at its usual limit (nothing to lock out but spam);
+ * - the credential keys count against a site-wide ceiling set far above normal traffic, which
+ *   still caps mass password or code spraying;
+ * - the other sign-in keys skip the per-client limit and rely on the per-identifier, per-account
+ *   and per-challenge limits.
  */
 const SHARED_WHEN_UNKNOWN: ReadonlySet<PublicActionKey> = new Set(["contact"]);
 
+export const UNKNOWN_CLIENT_LIMITS = {
+  login: { max: 600, windowMs: 10 * 60_000 },
+  twofa: { max: 300, windowMs: 10 * 60_000 },
+  signup: { max: 100, windowMs: 10 * 60_000 },
+} as const satisfies Partial<Record<PublicActionKey, { max: number; windowMs: number }>>;
+
 /**
  * Per-identifier windows the BFF keeps in both service modes, so email and text bombing stays
- * bounded even without a client address: reset links and sign-ups per email or phone, resends per
- * account. Over the limit, the caller answers exactly as if it had sent (no enumeration).
+ * bounded: reset links and sign-ups per email or phone, resends per account. With a trusted client
+ * address the window is per identifier and address, so an attacker spending the quota for someone
+ * else's email never blocks that person's own requests; without one it is per identifier only,
+ * with a looser reset cap (the backend's own per-account send limit is the backstop). Over the
+ * limit, the caller answers exactly as if it had sent (no enumeration).
  */
 export const IDENTIFIER_LIMITS = {
   forgot: { max: 3, windowMs: 60 * 60_000 },
@@ -87,43 +100,40 @@ export const IDENTIFIER_LIMITS = {
   resend: { max: 3, windowMs: 10 * 60_000 },
 } as const;
 
-export type IdentifierLimitKey = keyof typeof IDENTIFIER_LIMITS;
-
-type G = typeof globalThis & {
-  __ecPublicLimits?: Map<PublicActionKey, FixedWindowLimiter>;
-  __ecIdentifierLimits?: Map<IdentifierLimitKey, FixedWindowLimiter>;
+/** IDENTIFIER_LIMITS overrides when no client address is known. */
+const IDENTIFIER_LIMITS_UNKNOWN_CLIENT: Partial<Record<IdentifierLimitKey, { max: number; windowMs: number }>> = {
+  forgot: { max: 5, windowMs: 60 * 60_000 },
 };
 
-/**
- * Count one use of `identifier` (an email or phone, normalised here; or a user id) for `key`.
- * False once its window is full.
- */
-export function identifierLimit(key: IdentifierLimitKey, identifier: string): boolean {
-  const g = globalThis as G;
-  g.__ecIdentifierLimits ??= new Map();
-  let lim = g.__ecIdentifierLimits.get(key);
-  if (!lim) {
-    lim = new FixedWindowLimiter({ ...IDENTIFIER_LIMITS[key], now: () => Date.now() });
-    g.__ecIdentifierLimits.set(key, lim);
-  }
-  return lim.hit(normaliseIdentifier(identifier)).allowed;
-}
+export type IdentifierLimitKey = keyof typeof IDENTIFIER_LIMITS;
 
-function limiterFor(key: PublicActionKey): FixedWindowLimiter {
+type G = typeof globalThis & { __ecLimits?: Map<string, FixedWindowLimiter> };
+
+/** One limiter per name, made on first use and kept across module reloads (dev). */
+function limiter(name: string, limit: { max: number; windowMs: number }): FixedWindowLimiter {
   const g = globalThis as G;
-  g.__ecPublicLimits ??= new Map();
-  let lim = g.__ecPublicLimits.get(key);
+  g.__ecLimits ??= new Map();
+  let lim = g.__ecLimits.get(name);
   if (!lim) {
-    lim = new FixedWindowLimiter({ ...PUBLIC_ACTION_LIMITS[key], now: () => Date.now() });
-    g.__ecPublicLimits.set(key, lim);
+    lim = new FixedWindowLimiter({ ...limit, now: () => Date.now() });
+    g.__ecLimits.set(name, lim);
   }
   return lim;
 }
 
-/** Forget every public-action count (tests). */
+/**
+ * Count one use of `identifier` (an email or phone, normalised here; or a user id) for `key`,
+ * from `ip` (the gate's clientIp). False once its window is full.
+ */
+export function identifierLimit(key: IdentifierLimitKey, identifier: string, ip: string | null): boolean {
+  const id = normaliseIdentifier(identifier);
+  if (ip !== null) return limiter(`id:${key}:client`, IDENTIFIER_LIMITS[key]).hit(`${id}|${ip}`).allowed;
+  return limiter(`id:${key}:any`, IDENTIFIER_LIMITS_UNKNOWN_CLIENT[key] ?? IDENTIFIER_LIMITS[key]).hit(id).allowed;
+}
+
+/** Forget every public-action and identifier count (tests). */
 export function resetPublicActionLimits(): void {
-  (globalThis as G).__ecPublicLimits?.clear();
-  (globalThis as G).__ecIdentifierLimits?.clear();
+  (globalThis as G).__ecLimits?.clear();
 }
 
 /** Largest TRUSTED_PROXY_HOPS taken seriously; anything else is treated as 0 (no trusted proxy). */
@@ -163,17 +173,22 @@ export type PublicActionGate =
 /**
  * The guard for public actions (anyone may call them). Never redirects; a stale or tampered
  * session is simply nobody. Counts this call against the client's fixed-window limit for `key`
- * (keyed on clientIp()), in both service modes. With no trusted address only `contact` uses a
- * shared "unknown" bucket; the sign-in keys skip the per-client limit (see SHARED_WHEN_UNKNOWN).
+ * (keyed on clientIp()), in both service modes. With no trusted address: `contact` uses a shared
+ * bucket, the credential keys a site-wide ceiling (UNKNOWN_CLIENT_LIMITS), the rest no per-client
+ * limit (see SHARED_WHEN_UNKNOWN).
  * A refused call returns before the session is looked up, so spam never reaches the backend.
  * Public Server Actions call it first.
  */
 export async function publicActionGuard(key: PublicActionKey): Promise<PublicActionGate> {
   const ip = await clientIp();
+  let verdict: FixedWindowResult | null = null;
   if (ip !== null || SHARED_WHEN_UNKNOWN.has(key)) {
-    const verdict = limiterFor(key).hit(ip ?? "unknown");
-    if (!verdict.allowed) return { allowed: false, retryAfter: verdict.retryAfter };
+    verdict = limiter(`client:${key}`, PUBLIC_ACTION_LIMITS[key]).hit(ip ?? "unknown");
+  } else if (key in UNKNOWN_CLIENT_LIMITS) {
+    const k = key as keyof typeof UNKNOWN_CLIENT_LIMITS;
+    verdict = limiter(`site:${k}`, UNKNOWN_CLIENT_LIMITS[k]).hit("site");
   }
+  if (verdict && !verdict.allowed) return { allowed: false, retryAfter: verdict.retryAfter };
   return { allowed: true, user: await getCurrentUser(), clientIp: ip };
 }
 
