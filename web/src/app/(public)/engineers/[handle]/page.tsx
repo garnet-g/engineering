@@ -7,6 +7,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import type { CurrentUser } from "@/contracts/auth";
+import { hasCapability } from "@/contracts/plans";
 import { VISIBILITY_LABELS, type EngineerProfile, type Experience } from "@/contracts/profiles";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -64,7 +65,16 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-const isVerifiedEmployer = (u: CurrentUser | null) => !!u && u.role === "employer" && u.company?.verified === true;
+/**
+ * What a viewer may do from here: "contact" needs a verified company whose plan has
+ * can_message_candidates and a sub-role other than viewer; other verified employers may "view" the
+ * candidate page (M10); everyone else gets nothing. Capabilities, never plan names.
+ */
+function employerAction(u: CurrentUser | null): "contact" | "view" | null {
+  if (!u || u.role !== "employer" || u.company?.verified !== true) return null;
+  if (u.companyRole && u.companyRole !== "viewer" && hasCapability(u.company.capabilities, "can_message_candidates")) return "contact";
+  return "view";
+}
 
 /**
  * P09 public profile. The service has already filtered it for this viewer: hidden fields are
@@ -73,6 +83,7 @@ const isVerifiedEmployer = (u: CurrentUser | null) => !!u && u.role === "employe
 export default async function ProfilePage(props: Props) {
   const { profile: p, user } = await profileOr404(props);
   const isOwner = p.ownedByViewer === true;
+  const action = employerAction(user);
   const facts: [string, string][] = [];
   if (p.discipline) facts.push(["Discipline", p.subDiscipline ? `${p.discipline}, ${p.subDiscipline}` : p.discipline]);
   if (p.yearsExperience !== null) facts.push(["Experience", `${p.yearsExperience} year${p.yearsExperience === 1 ? "" : "s"}`]);
@@ -115,9 +126,14 @@ export default async function ProfilePage(props: Props) {
             )}
           </p>
         </div>
-        {isVerifiedEmployer(user) && (
+        {action === "contact" && (
           <Button href={href("employers.candidate", { handle: p.handle })} icon="msg">
             Contact {p.name.split(" ")[0]}
+          </Button>
+        )}
+        {action === "view" && (
+          <Button href={href("employers.candidate", { handle: p.handle })} variant="secondary">
+            View candidate
           </Button>
         )}
       </header>

@@ -7,7 +7,13 @@ import type { HttpConfig } from "../index";
 export class HttpAdminService implements AdminService {
   constructor(protected readonly cfg: HttpConfig) {}
 
-  async submitContact(message: ContactMessage): Promise<void> {
-    await apiFetch("/contact", { method: "POST", body: message, baseUrl: this.cfg.baseUrl, token: this.cfg.token ?? undefined });
+  async submitContact(message: ContactMessage, clientIp: string | null): Promise<void> {
+    await apiFetch("/contact", {
+      method: "POST",
+      body: message,
+      baseUrl: this.cfg.baseUrl,
+      token: this.cfg.token ?? undefined,
+      headers: clientIp ? { "X-Forwarded-For": clientIp } : undefined,
+    });
   }
 }

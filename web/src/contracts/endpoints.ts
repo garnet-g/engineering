@@ -22,9 +22,9 @@ export const ENDPOINTS: Endpoint[] = [
   { service: "jobs", method: "search", http: "GET", path: "/jobs", auth: "none", request: "JobFilters (query)", response: "Page<JobSummary>" },
   { service: "jobs", method: "get", http: "GET", path: "/jobs/{slug}", auth: "none", response: "JobDetail (404 when not live, expired or closed)" },
   { service: "jobs", method: "status", http: "GET", path: "/jobs/{slug}/status", auth: "none", response: '{ status: JobStatus | "removed" } (404 when unknown)' },
-  { service: "jobs", method: "latest", http: "GET", path: "/jobs/latest", auth: "none", request: "n (query)", response: "JobSummary[]" },
-  { service: "jobs", method: "cityCounts", http: "GET", path: "/jobs/city-counts", auth: "none", response: "CityCount[]" },
-  { service: "jobs", method: "hiringCompanies", http: "GET", path: "/companies/hiring", auth: "none", request: "n (query)", response: "CompanyRef[]" },
+  { service: "jobs", method: "latest", http: "GET", path: "/job-feed/latest", auth: "none", request: "n (query)", response: "JobSummary[]" },
+  { service: "jobs", method: "cityCounts", http: "GET", path: "/job-feed/city-counts", auth: "none", response: "CityCount[]" },
+  { service: "jobs", method: "hiringCompanies", http: "GET", path: "/hiring-companies", auth: "none", request: "n (query)", response: "CompanyRef[]" },
   { service: "jobs", method: "toggleSaved", http: "POST", path: "/me/saved-jobs/{jobId}/toggle", auth: "engineer", response: "{ saved: boolean } (404 unless the job is live)" },
   // profiles: the backend filters by the session token's user (anonymous without one).
   { service: "profiles", method: "getPublic", http: "GET", path: "/engineers/{handle}", auth: "none", response: "EngineerProfile, already filtered for the viewer (404 when unknown or not visible to the viewer)" },
@@ -35,5 +35,5 @@ export const ENDPOINTS: Endpoint[] = [
   // plans
   { service: "plans", method: "plans", http: "GET", path: "/plans", auth: "none", response: "Plan[]" },
   // admin
-  { service: "admin", method: "submitContact", http: "POST", path: "/contact", auth: "none", request: "ContactMessage", response: "204" },
+  { service: "admin", method: "submitContact", http: "POST", path: "/contact", auth: "none", request: "ContactMessage (X-Forwarded-For: the sender's address)", response: "204 (429 when the backend throttles)" },
 ];

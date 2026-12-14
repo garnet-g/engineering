@@ -6,7 +6,7 @@ import { CompanyTile } from "@/components/cards/CompanyTile";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
-import type { Company } from "@/contracts/companies";
+import { isCompany, type Company } from "@/contracts/companies";
 import { JobGrid } from "@/features/jobs/JobListView";
 import { currentViewer, currentViewerId } from "@/features/jobs/list";
 import { href } from "@/lib/routes";
@@ -17,8 +17,9 @@ type Props = { params: Promise<{ slug: string }> };
 const loadCompany = cache(async (slug: string) => (await getServices()).employers.getPublic(slug));
 
 async function companyOr404({ params }: Props): Promise<Company> {
-  const company = await loadCompany((await params).slug);
-  if (!company) notFound();
+  const company: unknown = await loadCompany((await params).slug);
+  // Unknown, or a malformed backend answer: 404 rather than a crash part-way through rendering.
+  if (!isCompany(company)) notFound();
   return company;
 }
 

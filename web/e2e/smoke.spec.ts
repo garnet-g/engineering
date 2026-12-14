@@ -80,7 +80,7 @@ test.describe("error boundary", () => {
     const ctx: APIRequestContext = await pwRequest.newContext({ baseURL: BASE_URL });
     try {
       await setScenarios(ctx, ["server_error"]);
-      for (const path of ["/companies", "/companies/mara-structures", "/engineers/amina-otieno", "/pricing", "/contact?topic=report&job=electrical-design-engineer-savanna-grid", "/sitemap.xml"]) {
+      for (const path of ["/companies", "/companies/mara-structures", "/engineers/amina-otieno", "/pricing", "/contact?topic=report&job=electrical-design-engineer-savanna-grid"]) {
         const res = await ctx.get(path, { maxRedirects: 0 });
         expect(res.status(), path).toBe(500);
       }

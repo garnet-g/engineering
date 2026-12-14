@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isNotFound, setMockCookies } from "../../../../../test/next-mocks";
 import { sessionCookieFor } from "../../../../../test/session";
 import { EMPLOYERS_HANDLE, HIDDEN_HANDLE, OPEN_HANDLE, OWN_HANDLE } from "@/mock/fixtures/profiles";
+import { DEMO_ACCOUNTS } from "@/mock/fixtures/users";
+import { usersInStore } from "@/mock/services/auth";
 import { profilesInStore } from "@/mock/services/profiles";
 import { getStore, resetStore } from "@/mock/store";
 import ProfilePage, { generateMetadata } from "./page";
@@ -72,6 +74,35 @@ describe("/engineers/[handle]", () => {
     expect(screen.getByRole("link", { name: /Contact/ })).toHaveAttribute("href", `/employer/candidates/${EMPLOYERS_HANDLE}`);
     const meta = await generateMetadata(props(EMPLOYERS_HANDLE));
     expect(meta.robots).toMatchObject({ index: false });
+  });
+
+  it("contact needs can_message_candidates and a sub-role other than viewer; others get View candidate", async () => {
+    // Viewer sub-role: no contact.
+    await signIn("employer_viewer");
+    const { unmount } = render(await ProfilePage(props(OPEN_HANDLE)));
+    expect(screen.queryByRole("link", { name: /^Contact/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "View candidate" })).toHaveAttribute("href", `/employer/candidates/${OPEN_HANDLE}`);
+    unmount();
+    // Owner whose plan lacks the capability: no contact.
+    const owner = usersInStore(getStore()).get(DEMO_ACCOUNTS.employer_owner.user.id)!;
+    owner.company = { ...owner.company!, capabilities: ["can_feature_jobs"] };
+    await signIn("employer_owner");
+    const second = render(await ProfilePage(props(OPEN_HANDLE)));
+    expect(screen.queryByRole("link", { name: /^Contact/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "View candidate" })).toBeInTheDocument();
+    second.unmount();
+    // With the capability: contact.
+    owner.company = { ...owner.company!, capabilities: ["can_feature_jobs", "can_message_candidates"] };
+    render(await ProfilePage(props(OPEN_HANDLE)));
+    expect(screen.getByRole("link", { name: /^Contact Amina/ })).toBeInTheDocument();
+  });
+
+  it("an unverified employer gets neither button", async () => {
+    const owner = usersInStore(getStore()).get(DEMO_ACCOUNTS.employer_owner.user.id)!;
+    owner.company = { ...owner.company!, verified: false };
+    await signIn("employer_owner");
+    render(await ProfilePage(props(OPEN_HANDLE)));
+    expect(screen.queryByRole("link", { name: /^Contact|View candidate/ })).toBeNull();
   });
 
   it("contact button is for verified employers only", async () => {

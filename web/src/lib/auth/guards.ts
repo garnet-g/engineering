@@ -2,6 +2,7 @@ import "server-only";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { AdminPermission, CompanyRole, CurrentUser, Role } from "@/contracts/auth";
+import { FixedWindowLimiter } from "@/lib/rate-limit";
 import { href } from "@/lib/routes";
 import { getCurrentUser } from "./current-user";
 import { PATH_HEADER } from "./rules";
@@ -47,13 +48,58 @@ export async function requireUser(next?: string): Promise<CurrentUser> {
   redirect(loginUrl(next !== undefined ? safeNext(next, "/") : await currentPage()));
 }
 
+/** Per-client limits for public actions: `max` submissions per `windowMs`. */
+export const PUBLIC_ACTION_LIMITS = {
+  contact: { max: 5, windowMs: 10 * 60_000 },
+} as const;
+
+export type PublicActionKey = keyof typeof PUBLIC_ACTION_LIMITS;
+
+type G = typeof globalThis & { __ecPublicLimits?: Map<PublicActionKey, FixedWindowLimiter> };
+
+function limiterFor(key: PublicActionKey): FixedWindowLimiter {
+  const g = globalThis as G;
+  g.__ecPublicLimits ??= new Map();
+  let lim = g.__ecPublicLimits.get(key);
+  if (!lim) {
+    lim = new FixedWindowLimiter({ ...PUBLIC_ACTION_LIMITS[key], now: () => Date.now() });
+    g.__ecPublicLimits.set(key, lim);
+  }
+  return lim;
+}
+
+/** Forget every public-action count (tests). */
+export function resetPublicActionLimits(): void {
+  (globalThis as G).__ecPublicLimits?.clear();
+}
+
+/** IPv4 or IPv6 characters only, at most 45 long: anything else is not an address. */
+const IP = /^[0-9a-fA-F:.]{2,45}$/;
+
 /**
- * The guard for public actions (anyone may call them): the signed-in user or null, never a
- * redirect. A stale or tampered session is simply nobody. Public Server Actions call it first, so
- * every action starts with a guard that states who may use it.
+ * The client's address: the first X-Forwarded-For hop, else X-Real-IP, else null. Deployment
+ * assumption: the proxy in front of Next overwrites these headers, so clients cannot choose them.
  */
-export async function optionalUser(): Promise<CurrentUser | null> {
-  return getCurrentUser();
+export async function clientIp(): Promise<string | null> {
+  const h = await headers();
+  const first = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip")?.trim();
+  return first && IP.test(first) ? first : null;
+}
+
+export type PublicActionGate =
+  | { allowed: true; user: CurrentUser | null; clientIp: string | null }
+  | { allowed: false; user: CurrentUser | null; clientIp: string | null; retryAfter: number };
+
+/**
+ * The guard for public actions (anyone may call them). Never redirects; a stale or tampered
+ * session is simply nobody. Counts this call against the client's fixed-window limit for `key`
+ * (keyed on clientIp(), or "unknown"), in both service modes. Public Server Actions call it first.
+ */
+export async function publicActionGuard(key: PublicActionKey): Promise<PublicActionGate> {
+  const ip = await clientIp();
+  const verdict = limiterFor(key).hit(ip ?? "unknown");
+  const user = await getCurrentUser();
+  return verdict.allowed ? { allowed: true, user, clientIp: ip } : { allowed: false, user, clientIp: ip, retryAfter: verdict.retryAfter };
 }
 
 /**

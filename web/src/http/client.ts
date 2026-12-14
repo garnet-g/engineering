@@ -31,6 +31,8 @@ export type ApiInit = {
   baseUrl?: string;
   /** Abort after this many ms (default API_TIMEOUT_MS), covering the response body too. */
   timeoutMs?: number;
+  /** Extra request headers (e.g. X-Forwarded-For). Accept, Content-Type and Authorization are set here. */
+  headers?: Record<string, string>;
 };
 
 /**
@@ -40,7 +42,7 @@ export type ApiInit = {
 export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> {
   const base = init.baseUrl ?? process.env.API_BASE_URL;
   if (!base) throw new Error("API_BASE_URL is required when SERVICES=http");
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers: Record<string, string> = { ...init.headers, Accept: "application/json" };
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
   if (init.token) headers.Authorization = `Bearer ${init.token}`;
   const timeoutMs = init.timeoutMs ?? API_TIMEOUT_MS;

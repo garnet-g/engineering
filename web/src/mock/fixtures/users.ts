@@ -32,7 +32,7 @@ const MARA = {
   name: "Mara Structures",
   verified: true,
   plan: "growth",
-  capabilities: ["can_feature_jobs"],
+  capabilities: ["can_feature_jobs", "can_message_candidates"],
 };
 
 const base = {

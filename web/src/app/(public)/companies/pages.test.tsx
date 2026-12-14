@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isNotFound, setMockCookies } from "../../../../test/next-mocks";
 import { sessionCookieFor } from "../../../../test/session";
 import { EXPIRED_SLUG } from "@/mock/fixtures/jobs";
+import { MockEmployerService } from "@/mock/services/employers";
 import { jobsInStore } from "@/mock/services/jobs";
 import { getStore, resetStore } from "@/mock/store";
 import CompanyPage, { generateMetadata as companyMeta } from "./[slug]/page";
@@ -94,6 +95,20 @@ describe("/companies/[slug]", () => {
     render(await CompanyPage(slugProps("savanna-grid")));
     const pressed = screen.getAllByRole("button", { name: /^Save / }).filter((b) => b.getAttribute("aria-pressed") === "true");
     expect(pressed.length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["a string", "oops"],
+    ["missing fields", { slug: "mara-structures" }],
+    ["wrong types", { id: 1, slug: "x", name: null, industry: "", size: "", website: null, logo: null, about: "", verified: "yes", openJobs: "3" }],
+    ["an array", []],
+  ])("a malformed company response (%s) is 404, not a crash", async (_label, bad) => {
+    const spy = vi.spyOn(MockEmployerService.prototype, "getPublic").mockResolvedValue(bad as never);
+    try {
+      expect(await isNotFound(() => CompanyPage(slugProps("mara-structures")))).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("unknown employer is 404", async () => {

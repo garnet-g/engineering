@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { formError, idleForm } from "@/contracts/core";
 import { CONTACT_TOPICS, type ContactTopic } from "@/contracts/site";
 import { contactAction } from "./actions";
+import { HONEYPOT } from "@/contracts/site";
 
 type Props = {
   topic: ContactTopic;
@@ -35,6 +36,11 @@ export function ContactForm({ topic, job }: Props) {
   return (
     <form action={action} noValidate className="grid gap-5 rounded-card border border-line bg-white p-5 sm:p-8">
       <FormErrors state={state} />
+      {/* Honeypot: off screen, out of the tab order and hidden from assistive tech. */}
+      <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+        <label htmlFor="f-website">Leave this empty</label>
+        <input id="f-website" type="text" name={HONEYPOT} tabIndex={-1} autoComplete="off" defaultValue="" />
+      </div>
       <Select name="topic" label="Topic" options={TOPIC_OPTIONS} defaultValue={v("topic") ?? topic} />
       {job && (
         <p className="rounded-btn bg-sand px-4 py-3 text-sm">

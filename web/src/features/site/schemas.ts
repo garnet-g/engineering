@@ -20,7 +20,11 @@ const text = (min: number, max: number, tooShort: string, tooLong: string) =>
 
 export const contactSchema = z.object({
   name: text(2, 80, "Enter your name (at least 2 characters).", "Keep your name to 80 characters."),
-  email: z.string({ error: "Enter your email address." }).trim().pipe(z.email("Enter a valid email address, like name@example.com.")),
+  email: z
+    .string({ error: "Enter your email address." })
+    .trim()
+    .max(254, "Email addresses are at most 254 characters.")
+    .pipe(z.email("Enter a valid email address, like name@example.com.")),
   message: text(10, 2000, "Write a message of at least 10 characters.", "Keep your message to 2,000 characters."),
 });
 

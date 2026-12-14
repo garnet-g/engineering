@@ -125,9 +125,10 @@ export interface PlanService {
 export interface AdminService {
   /**
    * Keep a contact form message for the team; reports about a job listing go to moderation. The
-   * input is already validated. Called by anyone (the contact form).
+   * input is already validated. `clientIp` is the sender's address (or null), sent as
+   * X-Forwarded-For so the backend can throttle too. Called by anyone (the contact form).
    */
-  submitContact(message: ContactMessage): Promise<void>;
+  submitContact(message: ContactMessage, clientIp: string | null): Promise<void>;
 }
 
 export type Services = {

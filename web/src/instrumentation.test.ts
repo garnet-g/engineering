@@ -23,3 +23,16 @@ describe("start-up check", () => {
     await expect(register()).resolves.toBeUndefined();
   });
 });
+
+describe("start-up check: SITE_URL", () => {
+  it("fails a production start or build without SITE_URL", async () => {
+    vi.stubEnv("SERVICES", "mock");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SITE_URL", "");
+    await expect(register()).rejects.toThrow(/SITE_URL/);
+    vi.stubEnv("NEXT_PHASE", "phase-production-build");
+    await expect(register()).rejects.toThrow(/SITE_URL/);
+    vi.stubEnv("SITE_URL", "https://engineers.example");
+    await expect(register()).resolves.toBeUndefined();
+  });
+});

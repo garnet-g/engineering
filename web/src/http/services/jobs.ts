@@ -38,15 +38,15 @@ export class HttpJobService implements JobService {
 
   latest(n: number): Promise<JobSummary[]> {
     // The backend sets `saved` from the session token (the viewer), as for search.
-    return apiFetch(`/jobs/latest?n=${Math.max(0, Math.trunc(n))}`, { baseUrl: this.cfg.baseUrl, token: this.cfg.token ?? undefined });
+    return apiFetch(`/job-feed/latest?n=${Math.max(0, Math.trunc(n))}`, { baseUrl: this.cfg.baseUrl, token: this.cfg.token ?? undefined });
   }
 
   cityCounts(): Promise<CityCount[]> {
-    return apiFetch("/jobs/city-counts", { baseUrl: this.cfg.baseUrl });
+    return apiFetch("/job-feed/city-counts", { baseUrl: this.cfg.baseUrl });
   }
 
   hiringCompanies(n: number): Promise<CompanyRef[]> {
-    return apiFetch(`/companies/hiring?n=${Math.max(0, Math.trunc(n))}`, { baseUrl: this.cfg.baseUrl });
+    return apiFetch(`/hiring-companies?n=${Math.max(0, Math.trunc(n))}`, { baseUrl: this.cfg.baseUrl });
   }
 
   toggleSaved(_userId: string, jobId: string): Promise<{ saved: boolean } | null> {

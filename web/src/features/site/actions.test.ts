@@ -5,7 +5,10 @@ import { sessionCookieFor } from "../../../test/session";
 import { idleForm } from "@/contracts/core";
 import { contactMessagesInStore } from "@/mock/services/admin";
 import { getStore, resetStore } from "@/mock/store";
+import { resetPublicActionLimits } from "@/lib/auth/guards";
 import { contactAction } from "./actions";
+
+const HEADERS = { host: "localhost:3000", "next-action": "x", referer: "http://localhost:3000/contact", "x-forwarded-for": "203.0.113.7, 10.0.0.1" };
 
 const LIVE_SLUG = "electrical-design-engineer-savanna-grid";
 
@@ -21,9 +24,13 @@ beforeEach(() => {
   vi.stubEnv("SERVICES", "mock");
   resetStore();
   setMockCookies({});
-  setMockHeaders({ host: "localhost:3000", "next-action": "x", referer: "http://localhost:3000/contact" });
+  setMockHeaders(HEADERS);
+  resetPublicActionLimits();
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
 
 describe("contactAction", () => {
   it("contact action returns field errors then ok message", async () => {
@@ -40,7 +47,7 @@ describe("contactAction", () => {
     expect(ok.errors).toEqual({});
     expect(ok.values).toEqual({});
     expect(contactMessagesInStore(getStore())).toEqual([
-      { name: "Amina Otieno", email: "amina@example.com", topic: "general", job: null, message: GOOD.message, userId: null },
+      { name: "Amina Otieno", email: "amina@example.com", topic: "general", job: null, message: GOOD.message, userId: null, clientIp: "203.0.113.7" },
     ]);
   });
 
@@ -99,5 +106,57 @@ describe("contactAction", () => {
     expect(r.status).toBe("error");
     expect(r.formErrors[0]).toMatch(/could not send/i);
     expect(r.values).toMatchObject({ name: GOOD.name });
+  });
+});
+
+describe("contactAction abuse control", () => {
+  const MIN = 60_000;
+
+  it("refuses the 6th submission from one client inside 10 minutes, then lifts after the window", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T09:00:00Z"));
+    for (let i = 0; i < 5; i++) expect((await contactAction(idleForm(), form(GOOD))).status).toBe("ok");
+    vi.setSystemTime(new Date(Date.now() + 3 * MIN));
+    const sixth = await contactAction(idleForm(), form(GOOD));
+    expect(sixth.status).toBe("error");
+    expect(sixth.formErrors[0]).toBe("Too many messages. Try again in 7 minutes.");
+    expect(sixth.values).toMatchObject({ name: GOOD.name, message: GOOD.message });
+    expect(contactMessagesInStore(getStore())).toHaveLength(5);
+
+    // Another client is not affected.
+    setMockHeaders({ ...HEADERS, "x-forwarded-for": "198.51.100.2" });
+    expect((await contactAction(idleForm(), form(GOOD))).status).toBe("ok");
+
+    setMockHeaders(HEADERS);
+    vi.setSystemTime(new Date(Date.now() + 7 * MIN));
+    expect((await contactAction(idleForm(), form(GOOD))).status).toBe("ok");
+    expect(contactMessagesInStore(getStore())).toHaveLength(7);
+  });
+
+  it("keys on the first X-Forwarded-For hop; no usable address shares the 'unknown' bucket", async () => {
+    for (let i = 0; i < 5; i++) {
+      setMockHeaders({ ...HEADERS, "x-forwarded-for": `203.0.113.7, 10.0.0.${i}` });
+      await contactAction(idleForm(), form(GOOD));
+    }
+    expect((await contactAction(idleForm(), form(GOOD))).status).toBe("error");
+    const { "x-forwarded-for": _drop, ...noXff } = HEADERS;
+    void _drop;
+    setMockHeaders(noXff);
+    expect((await contactAction(idleForm(), form(GOOD))).status).toBe("ok");
+    setMockHeaders({ ...HEADERS, "x-forwarded-for": "<script>, 1.2.3.4" });
+    await contactAction(idleForm(), form(GOOD));
+    expect(contactMessagesInStore(getStore()).map((m) => m.clientIp).slice(-2)).toEqual([null, null]);
+  });
+
+  it("a filled honeypot pretends success and sends nothing", async () => {
+    const r = await contactAction(idleForm(), form({ ...GOOD, website: "http://spam.example" }));
+    expect(r.status).toBe("ok");
+    expect(r.message).toMatch(/thank/i);
+    expect(contactMessagesInStore(getStore())).toHaveLength(0);
+  });
+
+  it("rejects an email over 254 characters", async () => {
+    const r = await contactAction(idleForm(), form({ ...GOOD, email: `${"a".repeat(250)}@example.com` }));
+    expect(r.errors).toHaveProperty("email");
   });
 });

@@ -22,3 +22,6 @@ export type ContactMessage = {
   /** The signed-in user who sent it, or null. */
   userId: string | null;
 };
+
+/** Contact form honeypot field: hidden, so people never fill it; bots that fill every field give themselves away. */
+export const HONEYPOT = "website";

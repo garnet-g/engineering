@@ -6,7 +6,7 @@ import { HttpPlanService } from "./plans";
 import { HttpProfileService } from "./profiles";
 
 const BASE = "https://api.example.test";
-type Call = { url: string; method: string; auth: string | null; body: unknown };
+type Call = { url: string; method: string; auth: string | null; body: unknown; xff?: string | null };
 let calls: Call[];
 let reply: () => Response;
 
@@ -15,7 +15,9 @@ beforeEach(() => {
   reply = () => new Response(JSON.stringify({ ok: true }), { status: 200 });
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const headers = new Headers(init.headers);
-    calls.push({ url, method: init.method ?? "GET", auth: headers.get("authorization"), body: init.body ? JSON.parse(String(init.body)) : undefined });
+    const call: Call = { url, method: init.method ?? "GET", auth: headers.get("authorization"), body: init.body ? JSON.parse(String(init.body)) : undefined };
+    if (headers.has("x-forwarded-for")) call.xff = headers.get("x-forwarded-for");
+    calls.push(call);
     return reply();
   });
 });
@@ -63,7 +65,21 @@ describe("HttpPlanService and HttpAdminService", () => {
   it("submitContact posts the message", async () => {
     reply = () => new Response(null, { status: 204 });
     const msg = { name: "A", email: "a@example.com", topic: "general" as const, job: null, message: "Hello there team", userId: null };
-    await new HttpAdminService(cfg).submitContact(msg);
-    expect(calls[0]).toMatchObject({ url: `${BASE}/contact`, method: "POST", body: msg });
+    await new HttpAdminService(cfg).submitContact(msg, "203.0.113.7");
+    expect(calls[0]).toMatchObject({ url: `${BASE}/contact`, method: "POST", body: msg, xff: "203.0.113.7" });
+    await new HttpAdminService(cfg).submitContact(msg, null);
+    expect(calls[1]!.xff).toBeUndefined();
+  });
+});
+
+describe("HttpJobService collection paths", () => {
+  it("never share a prefix with /jobs/{slug} or /companies/{slug}", async () => {
+    const { HttpJobService } = await import("./jobs");
+    reply = () => new Response("[]", { status: 200 });
+    const jobs = new HttpJobService(cfg);
+    await jobs.latest(4);
+    await jobs.cityCounts();
+    await jobs.hiringCompanies(6);
+    expect(calls.map((c) => c.url)).toEqual([`${BASE}/job-feed/latest?n=4`, `${BASE}/job-feed/city-counts`, `${BASE}/hiring-companies?n=6`]);
   });
 });
